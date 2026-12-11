@@ -282,6 +282,20 @@ function updateCam(dt) {
   if (tw.t >= tw.dur && tw.done) { const d = tw.done; tw.done = null; d(); }
 }
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
+// generic property tweens + a per-frame cinematic hook (used by the wake-up scene)
+const anims = [];
+let cineFx = null;
+function animate(obj, key, to, dur, easing = ease) {
+  return new Promise(res => anims.push({ obj, key, from: obj[key], to, dur, t: 0, easing, res }));
+}
+function updateAnims(dt) {
+  for (let i = anims.length - 1; i >= 0; i--) {
+    const a = anims[i]; a.t += dt; const u = Math.min(1, a.t / a.dur);
+    a.obj[a.key] = a.from + (a.to - a.from) * a.easing(u);
+    if (u >= 1) { anims.splice(i, 1); a.res(); }
+  }
+  if (cineFx) cineFx(dt);
+}
 function setCine(on) {
   document.body.classList.toggle('cine', on);
   state.mode = on ? 'cine' : 'play';
@@ -537,6 +551,101 @@ function startReload() {
 }
 
 // ------------------------------------------------------------------ story
+
+// 0. Reveille: Minjun wakes up in his bunk and gets out of bed
+async function wakeUp() {
+  const RM = world.room, W = RM.toWorld, B = RM.bed;
+  const hipH = 0.98 * minjun.p.height;
+  const sun0 = world.sun.intensity, hemi0 = world.hemi.intensity, env0 = scene.environmentIntensity;
+  world.sun.intensity = 1.1; world.hemi.intensity = 0.16; scene.environmentIntensity = 0.18; // indoor, before the lights
+  RM.lightsOn(false);
+  minjun.setGear(false); minjun.eyesShut = true; minjun.lookTarget = null; minjun.setPose('idle');
+  const blanket = B.blanket;
+  blanket.position.set(0, B.top + 0.09, 0.25);
+  blanket.children.forEach(c => { if (c.position.y < 0.1) { c.scale.y = 1.25; c.position.y = 0.06; } });
+  if (!blanket.userData.end) { // close the foot end so the boots never show
+    const end = blanket.children[0].clone(); end.scale.set(1, 1, 1); end.geometry = new THREE.BoxGeometry(0.96, 0.22, 0.03);
+    end.position.set(0, 0.07, 0.72); blanket.add(end); blanket.userData.end = end;
+  }
+  // wake.s: sit up, wake.t: swing legs off the bed, wake.u: stand up
+  const wake = { s: 0, t: 0, u: 0 };
+  const base = W(B.x, B.top + 0.12, B.z - 0.05);
+  const off = new THREE.Vector3();
+  const clamp01 = x => Math.min(1, Math.max(0, x));
+  cineFx = () => {
+    const { s, t, u } = wake;
+    const r = minjun.root;
+    r.rotation.set(-Math.PI / 2 * (1 - s), Math.PI / 2 * t, 0);
+    const H = base.clone();
+    H.x += 0.3 * t + 0.32 * u;
+    H.y += -0.05 * t * (1 - u) + (W(0, 0, 0).y + hipH - base.y) * u;
+    off.set(0, hipH, 0).applyEuler(r.rotation);
+    r.position.copy(H).sub(off);
+    const sitBend = -Math.PI / 2 * s * (1 - u);
+    const knee = Math.PI / 2 * clamp01((t - 0.35) / 0.65) * (1 - u);
+    const lean = 0.42 * Math.sin(Math.PI * u) + 0.25 * Math.sin(Math.PI * s) * (1 - t);
+    minjun.override = {
+      thighL: [sitBend, 0, -0.04 * t], thighR: [sitBend, 0, 0.04 * t],
+      kneeL: [knee, 0, 0], kneeR: [knee, 0, 0],
+      ankleL: [1.1 * (1 - s) - knee * 0.15, 0, 0], ankleR: [1.1 * (1 - s) - knee * 0.15, 0, 0],
+      spine: [lean, 0, 0],
+      shoulderL: [-0.5 * Math.sin(Math.PI * s) * (1 - t), 0, -0.12], shoulderR: [-0.5 * Math.sin(Math.PI * s) * (1 - t), 0, 0.12],
+    };
+  };
+  cineFx();
+
+  // black screen: bugle call
+  const tuneLen = audio.reveille() || 4;
+  caption('06:00', 2.2);
+  await wait(1.2);
+  shot({ from: W(3.4, 1.75, -0.9), to: W(3.1, 1.55, -1.5), lookFrom: W(1.6, 0.55, -3.2), lookTo: W(1.5, 0.6, -3.4), dur: 6, fov: 46 });
+  await fade(0, 2.0);
+  await wait(Math.max(0.3, tuneLen - 3.6));
+  await caption('「 기상! 기상! 전원 기상! 」', 2.0);
+  // lights flicker on
+  audio.lightSwitch();
+  RM.lightsOn(true); await wait(0.08); RM.lightsOn(false); await wait(0.12); RM.lightsOn(true);
+  world.hemi.intensity = 0.32; scene.environmentIntensity = 0.32;
+
+  // close-up: eyes open, groggy blinks
+  const hp = headPos(minjun);
+  shot({ from: hp.clone().add(new THREE.Vector3(0.55, 0.42, 0.25)), to: hp.clone().add(new THREE.Vector3(0.45, 0.36, 0.2)), lookFrom: hp, lookTo: hp, dur: 3.4, fov: 34 });
+  await wait(1.0);
+  minjun.eyesShut = false; await wait(0.5);
+  minjun.eyesShut = true; await wait(0.35);
+  minjun.eyesShut = false; await wait(0.9);
+
+  // sit up, blanket slides down
+  shot({ from: W(3.35, 1.25, -1.7), to: W(3.25, 1.3, -2.1), lookFrom: W(1.6, 0.75, -3.0), lookTo: W(1.7, 0.95, -3.1), dur: 4.5, fov: 44 });
+  animate(blanket.position, 'z', 0.55, 1.6); animate(blanket.scale, 'z', 0.62, 1.6);
+  await animate(wake, 's', 1, 1.7);
+  // yawn + stretch
+  minjun.playGesture('stretch', 2.4);
+  const yawn = setInterval(() => { minjun.talk = 1.2; }, 60);
+  minjun.eyesShut = true;
+  caption('아침이다.', 2.4);
+  await wait(1.6); clearInterval(yawn); minjun.eyesShut = false;
+  await wait(1.0);
+
+  // swing legs off the bed, fold the blanket back
+  animate(blanket.position, 'z', 0.78, 1.0); animate(blanket.scale, 'z', 0.32, 1.0); animate(blanket.position, 'y', B.top + 0.06, 1.0);
+  shot({ from: W(3.6, 1.45, -3.4), to: W(3.5, 1.5, -3.0), lookFrom: W(2.0, 0.7, -3.1), lookTo: W(2.2, 1.2, -3.1), dur: 3.6, fov: 44 });
+  await animate(wake, 't', 1, 1.4);
+  await wait(0.3);
+  // stand up and look toward the window
+  shot({ from: W(3.75, 1.5, -1.2), to: W(3.7, 1.6, -1.5), lookFrom: W(2.2, 0.9, -3.1), lookTo: W(2.3, 1.35, -3.0), dur: 3.5, fov: 46 });
+  await animate(wake, 'u', 1, 1.3);
+  cineFx = null; minjun.override = null;
+  minjun.lookTarget = W(4, 1.8, -2.4);
+  caption('나는 이등병, 이름은 김민준이다.', 2.8);
+  await wait(2.4);
+  await fade(1, 0.9);
+  await wait(0.6);
+  // restore outdoor lighting & gear for the next scene
+  RM.lightsOn(false);
+  world.sun.intensity = sun0; world.hemi.intensity = hemi0; scene.environmentIntensity = env0;
+  minjun.setGear(true); minjun.root.rotation.set(0, Math.PI, 0); minjun.lookTarget = null;
+}
 async function story() {
   const S = LAYOUT;
   setCine(true);
@@ -544,17 +653,17 @@ async function story() {
   minjun.root.position.set(0, 0, S.barracksZ - 0.4);
   minjun.root.rotation.y = Math.PI;
   minjun.setPose('idle');
+  await wakeUp();
+  minjun.root.position.set(0, 0, S.barracksZ - 0.4);
 
   // 1. Morning — flag & sky
   shot({ from: [-2.6, 1.3, 1.5], to: [-3.6, 2.4, 1.2], lookFrom: [-7.2, 9.6, 6], lookTo: [-7.4, 8.4, 6.2], dur: 7.5, fov: 55 });
-  await fade(0, 2.2);
-  await caption('아침이다.', 2.6);
+  await fade(0, 2.0);
+  await wait(2.2);
   // 2. Barracks door — Minjun steps out
   shot({ from: [3.4, 1.45, 8.2], to: [2.4, 1.55, 9.3], lookFrom: [0, 1.4, 13.5], lookTo: [0, 1.5, 11.2], dur: 7, fov: 45 });
   minjun.lookTarget = null;
-  const walking = walkTo(minjun, new THREE.Vector3(0, 0, 11), 1.2);
-  await caption('나는 이등병, 이름은 김민준이다.', 3.2);
-  await walking;
+  await walkTo(minjun, new THREE.Vector3(0, 0, 11), 1.2);
   minjun.lookTarget = new THREE.Vector3(6, 3, -10);
   await minjun.playGesture('stretch', 2.2);
 
@@ -672,6 +781,7 @@ function frame() {
   else updateCam(dt);
   updateWalk(minjun, dt); updateWalk(sergeant, dt);
   sergeant.update(dt); minjun.update(dt); extras.forEach(e => e.update(dt));
+  updateAnims(dt);
   updateDialog(dt);
   updateFx(dt);
   updateHUD();

@@ -27,7 +27,7 @@ Add `?webgl` to the address to force the WebGL2 renderer.
 
 ## Story (current scope)
 
-1. Cutscene: morning at the base. "아침이다. 나는 이등병, 이름은 김민준이다."
+1. Cutscene: 06:00 reveille in the barracks room. The bugle sounds, the lights flicker on, and Kim Minjun wakes up, sits up, stretches and gets out of bed ("아침이다." / "나는 이등병, 이름은 김민준이다."). Then he steps out into the morning at the base.
 2. Cutscene: the master sergeant (상사) calls out "야, 김민준! 잠깐 와 봐." and Kim Minjun answers "네, 갈게요!"
 3. **Gameplay**: walk over to the master sergeant (an objective marker is shown).
 4. Cutscene: salute, "상사님, 부르셨습니까?!" / "그래. 오늘 일등병 돼야지." / "들고 있는 그 총으로 쏴 봐. 저 과녁." The targets pop up.

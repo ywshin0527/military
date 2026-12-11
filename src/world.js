@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SkyMesh } from 'three/addons/SkyMesh.js';
 import {
   groundTexture, concreteTexture, sandbagTexture, grassBladeTexture, flagTexture, textLabel,
-  targetTexture, grimeTexture, rng, envTexture,
+  targetTexture, grimeTexture, rng, envTexture, camoTexture,
 } from './textures.js';
 
 export const LAYOUT = {
@@ -21,6 +21,21 @@ export const LAYOUT = {
   bounds: { minX: -22, maxX: 22, minZ: -12, maxZ: 13.2 },
 };
 
+// soft-edged box (mattress, pillow, blanket)
+class RoundedBox extends THREE.BoxGeometry {
+  constructor(w, h, d, r = 0.02) {
+    super(w, h, d, 8, 4, 8);
+    const p = this.attributes.position, v = new THREE.Vector3();
+    const hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      const c = new THREE.Vector3(THREE.MathUtils.clamp(v.x, -hx, hx), THREE.MathUtils.clamp(v.y, -hy, hy), THREE.MathUtils.clamp(v.z, -hz, hz));
+      const n = v.clone().sub(c); if (n.lengthSq() > 0) n.setLength(r);
+      p.setXYZ(i, c.x + n.x, c.y + n.y, c.z + n.z);
+    }
+    this.computeVertexNormals();
+  }
+}
 function m(geo, mat, cast = true, recv = true) {
   const o = new THREE.Mesh(geo, mat); o.castShadow = cast; o.receiveShadow = recv; return o;
 }
@@ -49,6 +64,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
 
   const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x5a5238, 0.55);
   scene.add(hemi);
+  world.hemi = hemi;
   const sun = new THREE.DirectionalLight(0xffe2b8, 3.4);
   sun.position.copy(sunDir).multiplyScalar(60);
   sun.castShadow = true;
@@ -178,6 +194,112 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   scene.add(barracks);
   world.barracksDoor = new THREE.Vector3(0, 0, bz - 0.6 + 0);
   world.colliders.push({ type: 'box', minX: -15.3, maxX: 15.3, minZ: bz - 0.4, maxZ: bz + 10.4 });
+
+
+  // ---- Barracks interior (생활관 침실) – the opening wake-up scene is shot in here ----
+  {
+    const room = new THREE.Group(); room.position.set(-5, 0.5, bz + 5); scene.add(room);
+    const W = 8, D = 8.8, H = 3;
+    const paintTex = concreteTexture(71, 256, [226, 222, 206]); paintTex.repeat.set(3, 1);
+    const shell = m(new THREE.BoxGeometry(W, H, D), new THREE.MeshStandardMaterial({ map: paintTex, roughness: 0.92, side: THREE.BackSide }), false);
+    shell.position.y = H / 2; room.add(shell);
+    const floorTex = concreteTexture(73, 256, [170, 140, 104]); floorTex.repeat.set(3, 3);
+    const floor = m(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.5 }), false);
+    floor.rotation.x = -Math.PI / 2; floor.position.y = 0.005; room.add(floor);
+    // skirting boards
+    const skirt = new THREE.MeshStandardMaterial({ color: 0x5f6b4e, roughness: 0.7 });
+    for (const [x, z, w, d] of [[0, -D / 2 + 0.02, W, 0.03], [0, D / 2 - 0.02, W, 0.03], [-W / 2 + 0.02, 0, 0.03, D], [W / 2 - 0.02, 0, 0.03, D]]) {
+      const sk = m(new THREE.BoxGeometry(w, 0.12, d), skirt, false); sk.position.set(x, 0.06, z); room.add(sk);
+    }
+    // windows on the east wall (+x): bright morning glass + frames
+    const winMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1d6, emissiveIntensity: 1.6, roughness: 1 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.5 });
+    for (const z of [-2.4, 1.6]) {
+      const g = m(new THREE.PlaneGeometry(1.5, 1.2), winMat, false, false); g.position.set(W / 2 - 0.01, 1.75, z); g.rotation.y = -Math.PI / 2; room.add(g);
+      for (const dy of [-0.63, 0.63]) { const fr = m(new THREE.BoxGeometry(0.06, 0.06, 1.62), frameMat, false); fr.position.set(W / 2 - 0.03, 1.75 + dy, z); room.add(fr); }
+      for (const dz of [-0.78, 0, 0.78]) { const fr = m(new THREE.BoxGeometry(0.06, 1.3, 0.06), frameMat, false); fr.position.set(W / 2 - 0.03, 1.75, z + dz); room.add(fr); }
+      // curtain
+      const cur = m(new THREE.BoxGeometry(0.04, 1.7, 0.35), new THREE.MeshStandardMaterial({ color: 0x6f7d5a, roughness: 0.95 }), false);
+      cur.position.set(W / 2 - 0.12, 1.75, z - 0.95); room.add(cur);
+    }
+    // morning light through the windows (no shadows – cheap and soft)
+    const winLight = new THREE.SpotLight(0xffe3b8, 40, 9, 0.75, 0.9, 1.6);
+    winLight.position.set(W / 2 - 0.1, 2.4, -0.4); winLight.target.position.set(0.5, 0, -2.2);
+    room.add(winLight, winLight.target);
+    const bounce = new THREE.PointLight(0xffe8cc, 1.2, 9, 1.5); bounce.position.set(1.5, 2.2, -1.5); room.add(bounce);
+    // ceiling fluorescent lights (off until reveille)
+    const tubeOff = 0x9a9a96;
+    const tubeMat = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, emissive: 0xeaf2ff, emissiveIntensity: 0, roughness: 0.4 });
+    const ceilLights = [];
+    for (const z of [-2.2, 2.2]) {
+      const box = m(new THREE.BoxGeometry(1.3, 0.07, 0.3), new THREE.MeshStandardMaterial({ color: tubeOff, roughness: 0.6, metalness: 0.3 }), false); box.position.set(0, H - 0.04, z); room.add(box);
+      const tube = m(new THREE.BoxGeometry(1.2, 0.03, 0.2), tubeMat, false, false); tube.position.set(0, H - 0.09, z); room.add(tube);
+      const pl = new THREE.PointLight(0xeef4ff, 0, 10, 1.4); pl.position.set(0, H - 0.4, z); room.add(pl); ceilLights.push(pl);
+    }
+    // army beds: steel frame, mattress, pillow, olive wool blanket (모포)
+    const steel = new THREE.MeshStandardMaterial({ color: 0x4d5940, roughness: 0.55, metalness: 0.5 });
+    const mattress = new THREE.MeshStandardMaterial({ color: 0xd9d8cf, roughness: 0.95 });
+    const linen = new THREE.MeshStandardMaterial({ color: 0xf0eee6, roughness: 0.95 });
+    const wool = new THREE.MeshStandardMaterial({ map: camoTexture(41, 256), color: 0x9aa58a, roughness: 1 });
+    const TOP = 0.48;
+    const beds = [];
+    const bedAt = (x, z, dir, occupant) => {
+      const b = new THREE.Group(); b.position.set(x, 0, z); b.rotation.y = dir < 0 ? Math.PI : 0; room.add(b);
+      for (const [lx, lz] of [[-0.45, -1.0], [0.45, -1.0], [-0.45, 1.0], [0.45, 1.0]]) { const l = m(new THREE.BoxGeometry(0.04, 0.38, 0.04), steel); l.position.set(lx, 0.19, lz); b.add(l); }
+      for (const lx of [-0.45, 0.45]) { const r = m(new THREE.BoxGeometry(0.04, 0.05, 2.05), steel); r.position.set(lx, 0.33, 0); b.add(r); }
+      const head = m(new THREE.BoxGeometry(0.94, 0.5, 0.035), steel); head.position.set(0, 0.6, -1.02); b.add(head);
+      const foot = m(new THREE.BoxGeometry(0.94, 0.2, 0.035), steel); foot.position.set(0, 0.45, 1.02); b.add(foot);
+      const mt = m(new RoundedBox(0.9, 0.14, 1.98, 0.04), mattress); mt.position.set(0, TOP - 0.07, 0); b.add(mt);
+      const pillow = m(new RoundedBox(0.58, 0.11, 0.36, 0.05), linen); pillow.position.set(0, TOP + 0.05, -0.78); pillow.rotation.x = 0.06; b.add(pillow);
+      let blanket = null;
+      if (occupant === 'folded') {
+        const fb = m(new RoundedBox(0.62, 0.16, 0.42, 0.03), wool); fb.position.set(0, TOP + 0.08, 0.7); b.add(fb);
+      } else {
+        // blanket over a body (lump) – Minjun's one is animated
+        blanket = new THREE.Group(); blanket.position.set(0, TOP, 0.25); b.add(blanket);
+        const sheet = m(new RoundedBox(0.96, 0.05, 1.45, 0.02), wool); sheet.position.y = 0.17; blanket.add(sheet);
+        const sideG = new RoundedBox(0.03, 0.2, 1.45, 0.01);
+        for (const sx of [-0.47, 0.47]) { const sd = m(sideG, wool); sd.position.set(sx, 0.08, 0); blanket.add(sd); }
+        if (occupant === 'lump') { const lump = m(new THREE.CapsuleGeometry(0.17, 1.1, 6, 12), wool); lump.rotation.x = Math.PI / 2; lump.scale.set(1, 1, 0.6); lump.position.y = 0.16; blanket.add(lump);
+          const hd = m(new THREE.SphereGeometry(0.1, 16, 12), new THREE.MeshStandardMaterial({ color: 0x15100d, roughness: 0.8 })); hd.position.set(0, 0.12, -0.92); blanket.add(hd); }
+      }
+      beds.push({ group: b, blanket });
+      return beds[beds.length - 1];
+    };
+    bedAt(-2.6, -3.15, 1, 'lump');
+    bedAt(-0.5, -3.15, 1, 'folded');
+    const mine = bedAt(1.6, -3.15, 1, 'mine');
+    bedAt(-2.6, 3.15, -1, 'folded');
+    bedAt(-0.5, 3.15, -1, 'lump');
+    bedAt(1.6, 3.15, -1, 'folded');
+    // lockers along the west wall
+    const lockMat = new THREE.MeshStandardMaterial({ color: 0x7c8a6a, roughness: 0.5, metalness: 0.45 });
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0xcfcfc8, roughness: 0.3, metalness: 0.9 });
+    for (let i = 0; i < 6; i++) {
+      const z = -3.3 + i * 1.32;
+      const lk = m(new THREE.BoxGeometry(0.55, 1.9, 1.25), lockMat); lk.position.set(-W / 2 + 0.3, 0.95, z); room.add(lk);
+      const seam = m(new THREE.BoxGeometry(0.01, 1.8, 0.01), new THREE.MeshStandardMaterial({ color: 0x2a2f24 }), false); seam.position.set(-W / 2 + 0.58, 0.95, z); room.add(seam);
+      const hd = m(new THREE.BoxGeometry(0.03, 0.14, 0.03), handleMat, false); hd.position.set(-W / 2 + 0.6, 1.05, z + 0.1); room.add(hd);
+      const tag = m(new THREE.PlaneGeometry(0.22, 0.07), new THREE.MeshStandardMaterial({ map: textLabel(['김민준', '이도윤', '최서준', '박지호', '정우진', '한승민'][i], { w: 128, h: 40, bg: '#f2efe4', fg: '#111', font: 'bold 26px "Noto Sans KR",sans-serif' }) }), false);
+      tag.position.set(-W / 2 + 0.585, 1.6, z); tag.rotation.y = Math.PI / 2; room.add(tag);
+    }
+    // wall clock + duty board on the front wall
+    const clock = new THREE.Group(); clock.position.set(1.6, 2.35, -D / 2 + 0.03); room.add(clock);
+    const cf = m(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 32), new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: 0.6 }), false); cf.rotation.x = Math.PI / 2; clock.add(cf);
+    const rim = m(new THREE.TorusGeometry(0.18, 0.015, 8, 32), new THREE.MeshStandardMaterial({ color: 0x222222 }), false); rim.position.z = 0.02; clock.add(rim);
+    const hand = (len, rot) => { const h = m(new THREE.BoxGeometry(0.012, len, 0.005), new THREE.MeshStandardMaterial({ color: 0x111111 }), false); h.geometry.translate(0, len / 2, 0); h.position.z = 0.03; h.rotation.z = rot; clock.add(h); };
+    hand(0.1, Math.PI); hand(0.15, 0); // 06:00
+    const board = m(new THREE.PlaneGeometry(1.4, 0.5), new THREE.MeshStandardMaterial({ map: textLabel('06:00 기상  ·  06:10 점호', { w: 512, h: 160, bg: '#2c4a2a', fg: '#f6f2e2', font: 'bold 44px "Noto Sans KR",sans-serif' }), roughness: 0.7 }), false);
+    board.position.set(-1.4, 2.2, -D / 2 + 0.02); room.add(board);
+
+    const toWorld = (x, y, z) => room.localToWorld(new THREE.Vector3(x, y, z));
+    room.updateMatrixWorld(true);
+    world.room = {
+      group: room, toWorld, TOP,
+      bed: { x: 1.6, z: -3.15, top: TOP, blanket: mine.blanket },
+      lightsOn(on) { ceilLights.forEach(l => { l.intensity = on ? 9 : 0; }); tubeMat.emissiveIntensity = on ? 2.2 : 0; },
+    };
+  }
 
   // ---- Flagpole with Taegukgi ----
   const poleMat = new THREE.MeshStandardMaterial({ color: 0xdedede, metalness: 0.9, roughness: 0.25 });

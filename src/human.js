@@ -230,7 +230,7 @@ export class Soldier {
     const tshirt = mesh(new THREE.CylinderGeometry(0.056, 0.06, 0.04, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x2f3328, roughness: 0.95, side: THREE.DoubleSide })); tshirt.position.y = 0.01; neck.add(tshirt);
     const headBone = B.head = new THREE.Group(); headBone.position.set(0, 0.145, 0.014); neck.add(headBone);
     const head = this.head = buildHead(p); headBone.add(head);
-    const cap = buildCap(p.rank); cap.position.set(0, 0.08, -0.008); cap.rotation.x = -0.1; headBone.add(cap);
+    const cap = this.cap = buildCap(p.rank); cap.position.set(0, 0.08, -0.008); cap.rotation.x = -0.1; headBone.add(cap);
     this.face = head.userData;
 
     // arms
@@ -296,14 +296,17 @@ export class Soldier {
       new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -1, 0)));
     rifle.position.set(0, -0.02, 0);
     holder.add(rifle);
+    this.slung = [holder];
     // sling strap across the chest (right hip -> left shoulder, where the muzzle rests)
     const strapMat = new THREE.MeshStandardMaterial({ color: 0x2c3022, roughness: 0.9 });
     const strap = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.62, 0.008), strapMat);
     strap.position.set(-0.005, 0.25, 0.118 * this.p.build); strap.rotation.z = -0.62; strap.rotation.x = -0.05;
-    strap.castShadow = true; this.bones.chest.add(strap);
+    strap.castShadow = true; this.bones.chest.add(strap); this.slung.push(strap);
   }
 
   setPose(name) { this.pose = name; }
+  // show/hide cap and slung rifle (off while in bed)
+  setGear(on) { this.cap.visible = on; (this.slung || []).forEach(o => { o.visible = on; }); }
 
   playGesture(name, dur = 1.6) { this.gesture = { name, t: 0, dur }; return new Promise(r => setTimeout(r, dur * 1000)); }
 
@@ -414,6 +417,7 @@ export class Soldier {
     if (this.gesture) { this.gesture.t += dt; if (this.gesture.t >= this.gesture.dur) this.gesture = null; }
     if (this.walkSpeed > 0.01) this.walkPhase += dt * 7.5 * Math.min(1.4, this.walkSpeed + 0.3);
     const b = this._basePose(time);
+    if (this.override) Object.assign(b, this.override); // scripted bone angles (e.g. getting out of bed)
     this._gesturePose(b, time);
     // smooth towards targets
     const k = 1 - Math.exp(-dt * 14);
@@ -450,7 +454,7 @@ export class Soldier {
     this.mouthOpen += (this.talk - this.mouthOpen) * (1 - Math.exp(-dt * 25));
     this.talk *= Math.exp(-dt * 10);
     const mo = Math.min(1, this.mouthOpen);
-    this.face.painter.set({ eyes: lid > 0.55 ? 0 : 1, mouth: mo < 0.2 ? 0 : mo < 0.55 ? 1 : 2, smile: Math.round(this.smile * 5) / 5 });
+    this.face.painter.set({ eyes: (this.eyesShut || lid > 0.55) ? 0 : 1, mouth: mo < 0.2 ? 0 : mo < 0.55 ? 1 : 2, smile: Math.round(this.smile * 5) / 5 });
   }
 
   say() { this.talk = 0.55 + Math.random() * 0.5; }

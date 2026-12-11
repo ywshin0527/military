@@ -60,6 +60,28 @@ export class Audio {
   casing() { setTimeout(() => { this._tick(5200, 0.04, 0.12); setTimeout(() => this._tick(6100, 0.03, 0.07), 90); }, 380); }
   step() { this._tick(420 + Math.random() * 200, 0.09, 0.16); }
   reload() { this._tick(1600, 0.06, 0.4); setTimeout(() => this._tick(900, 0.08, 0.5), 650); setTimeout(() => this._tick(2000, 0.06, 0.5), 1050); }
+  // bugle wake-up call (기상나팔) – simple brass synth
+  reveille() {
+    if (!this.ctx) return;
+    const c = this.ctx, t0 = c.currentTime + 0.05;
+    const G4 = 392, C5 = 523.25, E5 = 659.25, G5 = 784;
+    const tune = [[G4, .16], [C5, .16], [E5, .16], [C5, .16], [E5, .16], [C5, .16], [E5, .32], [C5, .16], [E5, .16], [C5, .16], [E5, .16], [C5, .16], [E5, .32],
+      [C5, .16], [E5, .16], [G5, .32], [E5, .16], [C5, .16], [G4, .16], [G4, .16], [C5, .5]];
+    const out = c.createGain(); out.gain.value = 0.22;
+    const room = c.createBiquadFilter(); room.type = 'lowpass'; room.frequency.value = 2600;
+    out.connect(room).connect(this.master);
+    let t = t0;
+    for (const [f, d] of tune) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.985, t); o.frequency.linearRampToValueAtTime(f, t + 0.03);
+      const vib = c.createOscillator(); vib.frequency.value = 5.5; const vg = c.createGain(); vg.gain.value = f * 0.004; vib.connect(vg).connect(o.frequency);
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.linearRampToValueAtTime(2400, t + 0.05); lp.Q.value = 2;
+      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.025); g.gain.setValueAtTime(0.85, t + d * 0.75); g.gain.linearRampToValueAtTime(0, t + d * 0.95);
+      o.connect(lp).connect(g).connect(out); o.start(t); o.stop(t + d); vib.start(t); vib.stop(t + d);
+      t += d;
+    }
+    return t - t0;
+  }
+  lightSwitch() { this._tick(3000, 0.03, 0.5); setTimeout(() => this._tick(7000, 0.05, 0.08), 60); }
   blip() {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime;
