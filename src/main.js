@@ -55,7 +55,7 @@ sergeant.smile = 0.35;
 scene.add(sergeant.root);
 
 const minjun = new Soldier({
-  name: '김민준', rank: 'private', skin: 0xf3cdb2, blush: 0xeea395, blushAmt: 0.28, lips: 0xc97f76, hair: 0x120d0b,
+  name: '김민준', rank: 'private', skin: 0xf3cdb2, blush: 0xeea395, blushAmt: 0.18, lips: 0xc97f76, hair: 0x120d0b,
   iris: '#47291a', eyeSize: 1.1, jaw: 0.5, browAngle: 0.1, browThick: 0.95, lash: 1.2, build: 0.96, height: 0.99,
 });
 minjun.holdRifle(buildRifle());

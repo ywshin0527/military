@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { camoTexture, fabricBump, rankPatch, textLabel } from './textures.js';
 import { buildHand } from './weapon.js';
+import { FacePainter, FACE_BOX } from './face.js';
 
 const SHARED = {};
 function shared() {
@@ -55,20 +56,18 @@ function headGeometry(p) {
     const ax = Math.abs(x);
     let d = 0;
     // brow ridge & forehead
-    d += 0.0045 * G2(y - 0.026, 0.008) * G2(ax - 0.028, 0.03);
+    d += 0.0025 * G2(y - 0.026, 0.009) * G2(ax - 0.028, 0.03);
     // eye sockets
-    d -= 0.0085 * G2(ax - 0.031, 0.0105) * G2(y - 0.004, 0.0085);
+    d -= 0.0025 * G2(ax - 0.031, 0.012) * G2(y - 0.004, 0.009);
     // nose: bridge ridge growing towards the tip, tip ball, nostril wings
     const along = THREE.MathUtils.clamp((0.004 - y) / 0.04, 0, 1);
-    d += (0.002 + 0.0085 * along * along) * G2(x, 0.006 + 0.002 * along) * (y < 0.004 && y > -0.038 ? 1 : (y <= -0.038 ? G2(y + 0.038, 0.004) : G2(y - 0.004, 0.006)));
+    d += (0.0015 + 0.0072 * along * along) * G2(x, 0.006 + 0.002 * along) * (y < 0.004 && y > -0.038 ? 1 : (y <= -0.038 ? G2(y + 0.038, 0.004) : G2(y - 0.004, 0.006)));
     d += 0.0068 * G2(x, 0.0072) * G2(y + 0.034, 0.0058);
     d += 0.0035 * G2(ax - 0.0105, 0.004) * G2(y + 0.038, 0.004);
     // philtrum / lips area & chin
     d += 0.0035 * G2(x, 0.017) * G2(y + 0.056, 0.011);
     d += 0.0055 * G2(x, 0.022) * G2(y + 0.085, 0.012);
     // upper-lid fold & under-eye fullness
-    d += 0.0022 * G2(ax - 0.031, 0.011) * G2(y - 0.017, 0.003);
-    d += 0.0015 * G2(ax - 0.032, 0.012) * G2(y + 0.012, 0.004);
     // philtrum dip
     d -= 0.0012 * G2(x, 0.0035) * G2(y + 0.046, 0.004);
     // groove under the lower lip
@@ -98,106 +97,24 @@ function headGeometry(p) {
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  // planar projection of the painted face onto the front of the head
+  const uv = g.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (z < 0.005) { uv.setXY(i, 0.01, 0.5); continue; }
+    uv.setXY(i, THREE.MathUtils.clamp((x - FACE_BOX.x0) / (FACE_BOX.x1 - FACE_BOX.x0), 0.002, 0.998), THREE.MathUtils.clamp((y - FACE_BOX.y0) / (FACE_BOX.y1 - FACE_BOX.y0), 0.002, 0.998));
+  }
   g.computeVertexNormals();
   return g;
 }
 
-function irisTexture(color) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d');
-  const grd = g.createRadialGradient(64, 64, 8, 64, 64, 64);
-  grd.addColorStop(0, '#050403'); grd.addColorStop(0.3, '#050403'); grd.addColorStop(0.34, color);
-  grd.addColorStop(0.78, color); grd.addColorStop(0.93, '#140d0a'); grd.addColorStop(1, '#140d0a');
-  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = 'rgba(255,210,160,0.22)'; g.lineWidth = 1.5;
-  for (let i = 0; i < 70; i++) { const a = i / 70 * Math.PI * 2; g.beginPath(); g.moveTo(64 + Math.cos(a) * 24, 64 + Math.sin(a) * 24); g.lineTo(64 + Math.cos(a) * 54, 64 + Math.sin(a) * 54); g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-
-const LID_OPEN = -0.5, LID_CLOSED = 0.7;
-function buildEye(p) {
-  const eye = new THREE.Group();
-  const R = 0.0118;
-  const white = mesh(new THREE.SphereGeometry(R, 28, 20), new THREE.MeshPhysicalMaterial({ color: 0xf3efea, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04 }), false);
-  eye.add(white);
-  const iris = mesh(new THREE.SphereGeometry(R * 1.002, 28, 12, 0, Math.PI * 2, 0, 0.68), new THREE.MeshPhysicalMaterial({ map: irisTexture(p.iris), roughness: 0.15, clearcoat: 1 }), false);
-  iris.rotation.x = Math.PI / 2;
-  // remap uv so the iris texture is centred on the cap
-  const ia = iris.geometry.attributes, ip = ia.position;
-  for (let i = 0; i < ip.count; i++) ia.uv.setXY(i, 0.5 + ip.getX(i) / (R * 1.15), 0.5 - ip.getZ(i) / (R * 1.15));
-  eye.add(iris);
-  const glint = mesh(new THREE.CircleGeometry(0.0015, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }), false);
-  glint.position.set(0.0028, 0.0018, R + 0.0002); eye.add(glint);
-  const lidMat = p.skinMat;
-  const upper = mesh(new THREE.SphereGeometry(R * 1.12, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), lidMat, false);
-  upper.rotation.x = LID_OPEN; eye.add(upper);
-  const lower = mesh(new THREE.SphereGeometry(R * 1.1, 28, 10, 0, Math.PI * 2, Math.PI * 0.72, Math.PI * 0.28), lidMat, false);
-  lower.rotation.x = -0.05; eye.add(lower);
-  const lashMat = new THREE.MeshStandardMaterial({ color: 0x0a0706, roughness: 0.6 });
-  const lash = mesh(new THREE.TorusGeometry(R * 1.12, 0.0009 * p.lash, 6, 28, Math.PI), lashMat, false);
-  lash.rotation.x = Math.PI / 2; // half ring lying on the lid edge
-  const lashPivot = new THREE.Group(); lashPivot.add(lash);
-  // flick at the outer corner
-  const wing = mesh(new THREE.ConeGeometry(0.0012 * p.lash, 0.006, 5), lashMat, false);
-  wing.position.set(R * 1.12, 0, 0.001); wing.rotation.z = -1.2; lashPivot.add(wing);
-  lashPivot.rotation.x = LID_OPEN;
-  eye.add(lashPivot);
-  eye.userData = { upper, lashPivot, iris, glint, wing };
-  return eye;
-}
-
 function buildHead(p) {
   const head = new THREE.Group();
-  const skinMat = skinMaterial(0xffffff);
-  skinMat.vertexColors = true;
+  const painter = new FacePainter(p);
+  const skinMat = new THREE.MeshPhysicalMaterial({ map: painter.texture, roughness: 0.55, sheen: 0.25, sheenRoughness: 0.7, sheenColor: new THREE.Color(0xffd6c8) });
   const plain = skinMaterial(p.skin);
-  p.skinMat = plain;
   const skull = mesh(headGeometry(p), skinMat);
   head.add(skull);
-
-  const eyes = [];
-  for (const s of [-1, 1]) {
-    const e = buildEye(p);
-    e.position.set(s * 0.0305, 0.004, 0.0652);
-    e.scale.set(p.eyeSize * 1.12, p.eyeSize * 0.9, p.eyeSize);
-    e.rotation.z = s * 0.06; // slight upward tilt at the outer corner
-    head.add(e); eyes.push(e);
-    // mirror the lash wing for the left eye
-    if (s < 0) { e.userData.wing.position.x *= -1; e.userData.wing.rotation.z *= -1; }
-  }
-  // brows: tapered curved strokes
-  const browMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(p.hair).lerp(new THREE.Color(p.skin), 0.12), roughness: 0.95, transparent: true, opacity: 0.92 });
-  for (const s of [-1, 1]) {
-    const curve = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(s * 0.012, 0.0255, 0.0875), new THREE.Vector3(s * 0.03, 0.0315 + p.browAngle * 0.015, 0.0868), new THREE.Vector3(s * 0.05, 0.0255, 0.077));
-    const tg = new THREE.TubeGeometry(curve, 16, 0.0024 * p.browThick, 6, false);
-    const tp = tg.attributes.position;
-    // taper towards the tail & flatten
-    for (let i = 0; i < tp.count; i++) {
-      const u = Math.floor(i / 7) / 16;
-      const c = curve.getPoint(u);
-      const k = 1.15 - u * 0.75;
-      tp.setXYZ(i, c.x + (tp.getX(i) - c.x) * k, c.y + (tp.getY(i) - c.y) * k * 0.8, c.z + (tp.getZ(i) - c.z) * k * 0.45);
-    }
-    tg.computeVertexNormals();
-    head.add(mesh(tg, browMat, false));
-  }
-  // mouth
-  const mouth = new THREE.Group(); mouth.position.set(0, -0.0545, 0.0755); head.add(mouth);
-  const lipMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(p.lips).lerp(new THREE.Color(p.skin), 0.18), roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.4, sheen: 0.3, sheenColor: new THREE.Color(0xffc8c0) });
-  const ulG = new THREE.SphereGeometry(1, 24, 12); ulG.scale(0.0152, 0.0036, 0.005);
-  // cupid's bow: dip the centre of the upper lip
-  { const a = ulG.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i); if (y > 0) a.setY(i, y - 0.0015 * G2(x, 0.003) + 0.0008 * G2(Math.abs(x) - 0.005, 0.003)); } ulG.computeVertexNormals(); }
-  const upperLip = mesh(ulG, lipMat, false); upperLip.position.set(0, 0.0035, 0); mouth.add(upperLip);
-  const jaw = new THREE.Group(); mouth.add(jaw);
-  const llG = new THREE.SphereGeometry(1, 24, 12); llG.scale(0.0134, 0.0048, 0.0056);
-  const lowerLip = mesh(llG, lipMat, false); lowerLip.position.set(0, -0.0045, -0.0005); jaw.add(lowerLip);
-  const inner = mesh(new THREE.SphereGeometry(0.012, 16, 10), new THREE.MeshBasicMaterial({ color: 0x2a0d0d }), false);
-  inner.scale.set(1.25, 0.05, 0.45); inner.position.set(0, -0.0005, -0.002); mouth.add(inner);
-  const teeth = mesh(new THREE.BoxGeometry(0.018, 0.0035, 0.004), new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.3 }), false);
-  teeth.position.set(0, 0.0005, -0.002); teeth.visible = false; mouth.add(teeth);
-  const corners = [];
-  for (const s of [-1, 1]) { const c = mesh(new THREE.SphereGeometry(0.0016, 8, 6), lipMat, false); c.position.set(s * 0.0158, 0.0005, -0.0045); mouth.add(c); corners.push(c); }
   // ears
   for (const s of [-1, 1]) {
     const eg = new THREE.SphereGeometry(0.024, 20, 14); eg.scale(0.32, 1, 0.62);
@@ -205,14 +122,13 @@ function buildHead(p) {
     const inn = mesh(new THREE.SphereGeometry(0.012, 10, 8), new THREE.MeshStandardMaterial({ color: new THREE.Color(p.skin).multiplyScalar(0.72), roughness: 0.7 }), false);
     inn.scale.set(0.3, 1, 0.6); inn.position.set(s * 0.078, -0.006, -0.006); inn.rotation.y = s * 0.35; head.add(inn);
   }
-  // hair: very short military cut (shell over top/back/sides with a clean hairline)
+  // hair: very short military cut
   const hairMat = new THREE.MeshStandardMaterial({ color: p.hair, roughness: 0.8 });
   const hg = new THREE.SphereGeometry(0.1, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.56);
   hg.scale(0.835, 1.15, 1.05);
   const hair = mesh(hg, hairMat); hair.position.set(0, 0.004, -0.006); hair.rotation.x = -0.55; head.add(hair);
-  for (const s of [-1, 1]) { const sb = mesh(new THREE.BoxGeometry(0.004, 0.026, 0.011), hairMat, false); sb.position.set(s * 0.072, 0.015, 0.018); sb.rotation.y = s * 0.2; head.add(sb); }
-
-  head.userData = { eyes, jaw, inner, teeth, corners, upperLip };
+  for (const s of [-1, 1]) { const sb = mesh(new THREE.BoxGeometry(0.004, 0.026, 0.011), hairMat, false); sb.position.set(s * 0.074, 0.015, 0.018); sb.rotation.y = s * 0.2; head.add(sb); }
+  head.userData = { painter };
   return head;
 }
 
@@ -518,25 +434,11 @@ export class Soldier {
     if (this.blinkT <= 0) { this.blink = 1; this.blinkT = 2.2 + Math.random() * 3.5; }
     this.blink = Math.max(0, this.blink - dt * 7);
     const lid = this.blink > 0.5 ? (1 - this.blink) * 2 : this.blink * 2; // 0 open -> 1 closed -> open
-    for (const e of this.face.eyes) {
-      const u = e.userData;
-      u.upper.rotation.x = LID_OPEN + lid * (LID_CLOSED - LID_OPEN);
-      u.lashPivot.rotation.x = u.upper.rotation.x;
-      // eye saccades
-      if (Math.random() < dt * 0.6) { e.userData.sx = (Math.random() - 0.5) * 0.12; e.userData.sy = (Math.random() - 0.5) * 0.08; }
-      u.iris.rotation.z = -(u.sx || 0) * 0.6; u.iris.rotation.x = Math.PI / 2 + (u.sy || 0) * 0.5;
-    }
     // mouth (lip flap from talk target)
     this.mouthOpen += (this.talk - this.mouthOpen) * (1 - Math.exp(-dt * 25));
     this.talk *= Math.exp(-dt * 10);
     const mo = Math.min(1, this.mouthOpen);
-    this.face.jaw.position.y = -mo * 0.009;
-    this.face.jaw.rotation.x = mo * 0.15;
-    this.face.inner.scale.y = 0.05 + mo * 0.55;
-    this.face.inner.position.y = -mo * 0.004;
-    this.face.teeth.visible = mo > 0.25;
-    for (const c of this.face.corners) c.position.y = 0.001 + this.smile * 0.004;
-    this.face.upperLip.position.y = 0.004 + this.smile * 0.0006;
+    this.face.painter.set({ eyes: lid > 0.55 ? 0 : 1, mouth: mo < 0.2 ? 0 : mo < 0.55 ? 1 : 2, smile: Math.round(this.smile * 5) / 5 });
   }
 
   say() { this.talk = 0.55 + Math.random() * 0.5; }

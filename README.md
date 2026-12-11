@@ -38,7 +38,8 @@ Add `?webgl` to the address to force the WebGL2 renderer.
 
 - `src/main.js`: renderer, player control, shooting, cutscene direction, story script
 - `src/weapon.js`: procedurally modeled AK-pattern rifle (wood furniture, curved magazine) and first-person arms
-- `src/human.js`: soldier characters (sculpted face, blinking, lip sync, gesture animations)
+- `src/human.js`: soldier characters (body rig, blinking, lip sync, gesture animations)
+- `src/face.js`: painted-style face texture (eyes, eyebrows, nose, lips; expression changes redraw it)
 - `src/world.js`: base map (sky, barracks, flagpole, shooting range, pop-up targets)
 - `src/textures.js`: procedural textures (digital camouflage, wood grain, steel, ground, etc.)
 - `src/audio.js`: gunshots and ambient sound synthesized with WebAudio, plus Korean TTS voice lines
