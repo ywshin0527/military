@@ -11,7 +11,13 @@ export const LAYOUT = {
   sergeant: new THREE.Vector3(4.5, 0, -5.5),
   firingPoint: new THREE.Vector3(0, 0, -8.6),
   barracksZ: 15,
-  targets: [new THREE.Vector3(-3.2, 0, -20), new THREE.Vector3(0.4, 0, -25), new THREE.Vector3(3.6, 0, -30)],
+  lanes: [-3.3, 0.3, 3.8],
+  // 3 per lane, staggered so near targets don't hide far ones; first 5 rise in the cutscene, the rest pop up as others fall
+  targets: [
+    new THREE.Vector3(-3.2, 0, -20), new THREE.Vector3(0.4, 0, -25), new THREE.Vector3(3.6, 0, -30),
+    new THREE.Vector3(-4.3, 0, -14.5), new THREE.Vector3(4.6, 0, -17),
+    new THREE.Vector3(1.2, 0, -16), new THREE.Vector3(-2.2, 0, -31), new THREE.Vector3(-0.7, 0, -21.5), new THREE.Vector3(2.9, 0, -23),
+  ],
   bounds: { minX: -22, maxX: 22, minZ: -12, maxZ: 13.2 },
 };
 
@@ -232,7 +238,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   world.colliders.push({ type: 'box', minX: -9.5, maxX: 9.5, minZ: -9.9, maxZ: -9.1 });
   // lane number boards
   for (let i = -1; i <= 1; i++) {
-    const lx = LAYOUT.targets[i + 1].x;
+    const lx = LAYOUT.lanes[i + 1];
     const board = m(new THREE.PlaneGeometry(0.5, 0.35), new THREE.MeshStandardMaterial({ map: textLabel(`${i + 2}사로`, { w: 128, h: 90, bg: '#f4e04d', fg: '#111', font: 'bold 44px "Noto Sans KR",sans-serif' }), roughness: 0.6 }), false);
     board.position.set(lx, 0.95, -9.75); board.rotation.y = Math.PI; scene.add(board);
     const stake = m(new THREE.BoxGeometry(0.05, 0.9, 0.05), trimMat); stake.position.set(lx, 0.45, -9.8); scene.add(stake);

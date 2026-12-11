@@ -31,7 +31,7 @@ Add `?webgl` to the address to force the WebGL2 renderer.
 2. Cutscene: the master sergeant (상사) calls out "야, 김민준! 잠깐 와 봐." and Kim Minjun answers "네, 갈게요!"
 3. **Gameplay**: walk over to the master sergeant (an objective marker is shown).
 4. Cutscene: salute, "상사님, 부르셨습니까?!" / "그래. 오늘 일등병 돼야지." / "들고 있는 그 총으로 쏴 봐. 저 과녁." The targets pop up.
-5. **Gameplay**: knock down all 3 pop-up targets at the shooting range (tutorial).
+5. **Gameplay**: knock down all 9 pop-up targets at the shooting range (tutorial). Five rise first; each hit raises a new one until all nine are down.
 6. Cutscene: "잘했다!" → TO BE CONTINUED
 
 ## Structure

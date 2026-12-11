@@ -513,8 +513,17 @@ function fire() {
       tg.down = true; tg.targetAngle = -Math.PI / 2;
       setTimeout(() => audio.targetFall(), 120);
       state.hits++;
-      setObjective(`과녁 맞히기 (${state.hits}/3)`);
-      if (state.hits >= 3) onRangeComplete();
+      const total = world.targets.length;
+      setObjective(`과녁 맞히기 (${state.hits}/${total})`);
+      if (state.hits >= total) onRangeComplete();
+      else {
+        // keep the range busy: raise a hidden target to replace the fallen one
+        const hidden = world.targets.filter(t => !t.up);
+        if (hidden.length) {
+          const nt = hidden[Math.floor(Math.random() * hidden.length)]; nt.up = true;
+          setTimeout(() => { nt.targetAngle = 0; audio.targetFall(); }, 700);
+        }
+      }
     }
   } else {
     const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
@@ -612,7 +621,7 @@ async function story() {
   const sayP = say('sergeant', '들고 있는 그 총으로 쏴 봐. 저 과녁.', { speaker: sergeant, smile: 0.2 });
   await wait(1.6);
   await shot({ from: [1.5, 1.7, -8.5], to: [0.6, 1.5, -12], lookFrom: [0, 1.1, -18], lookTo: tgtCenter, dur: 2.4, fov: 40 });
-  for (const tg of world.targets) { tg.up = true; tg.targetAngle = 0; audio.targetFall(); await wait(0.35); }
+  for (const tg of world.targets.slice(0, 5)) { tg.up = true; tg.targetAngle = 0; audio.targetFall(); await wait(0.3); }
   await sayP;
 
   // move to the firing point
@@ -628,7 +637,7 @@ async function story() {
   // ---- Gameplay: shoot
   state.shooting = true;
   $('ammo').classList.remove('hidden');
-  setObjective('과녁 맞히기 (0/3)');
+  setObjective(`과녁 맞히기 (0/${world.targets.length})`);
   hint(isTouch ? '<b>사격</b> 버튼으로 쏘기 · <b>조준</b> 버튼으로 가늠쇠 보기' : '<kbd>좌클릭</kbd> 사격 · <kbd>우클릭</kbd> 누르고 있으면 조준 · <kbd>R</kbd> 재장전', 9);
   await new Promise(r => { state.onRange = r; });
 
@@ -649,7 +658,7 @@ async function story() {
   document.body.appendChild(end);
   document.exitPointerLock?.();
 }
-function onRangeComplete() { hint('명중! 과녁 3개 모두 쓰러뜨렸다.', 3); setObjective(null); if (state.onRange) state.onRange(); }
+function onRangeComplete() { hint(`명중! 과녁 ${world.targets.length}개 모두 쓰러뜨렸다.`, 3); setObjective(null); if (state.onRange) state.onRange(); }
 function until(fn) { return new Promise(res => { const ch = () => fn() ? res() : requestAnimationFrame(ch); ch(); }); }
 
 // ------------------------------------------------------------------ loop
