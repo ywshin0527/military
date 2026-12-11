@@ -1,0 +1,624 @@
+import * as THREE from 'three';
+import { buildWorld, LAYOUT } from './world.js';
+import { Soldier, uniformMaterial } from './human.js';
+import { buildRifle, buildViewmodelArms, buildCasing, buildMagazine } from './weapon.js';
+import { radialSprite, bulletHoleTexture } from './textures.js';
+import { Audio } from './audio.js';
+
+const $ = id => document.getElementById(id);
+window.addEventListener('error', e => showErr(e.message + '\n' + (e.error?.stack || '')));
+window.addEventListener('unhandledrejection', e => showErr(String(e.reason?.stack || e.reason)));
+function showErr(msg) { const el = $('err'); el.textContent = msg; el.classList.remove('hidden'); console.error(msg); }
+
+// ------------------------------------------------------------------ renderer
+const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+$('app').appendChild(renderer.domElement);
+await renderer.init();
+const backendName = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2 (WebGPU 미지원 브라우저 – 자동 대체)';
+$('gpu').textContent = 'RENDERER · ' + backendName;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.02, 4000);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const audio = new Audio();
+const world = buildWorld(scene, renderer);
+const raycastBlock = o => { o.traverse(c => { c.raycast = () => {}; }); };
+scene.traverse(o => { if (o.isInstancedMesh && o.material.alphaTest) o.raycast = () => {}; });
+scene.children.filter(o => o.constructor.name === 'SkyMesh' || o.isSkyMesh).forEach(raycastBlock);
+
+// ------------------------------------------------------------------ characters
+const sergeant = new Soldier({
+  name: '박태훈', rank: 'msg', skin: 0xe9b998, blush: 0xe58f7c, blushAmt: 0.25, lips: 0xb8665e, hair: 0x15100d,
+  iris: '#3a2418', eyeSize: 0.98, jaw: 0.34, browAngle: -0.05, browThick: 1.25, lash: 0.8, stubble: true, build: 1.08, height: 1.02,
+});
+sergeant.root.position.copy(LAYOUT.sergeant);
+sergeant.root.rotation.y = Math.atan2(LAYOUT.spawn.x - LAYOUT.sergeant.x, LAYOUT.spawn.z - LAYOUT.sergeant.z);
+sergeant.setPose('handsBack');
+scene.add(sergeant.root);
+
+const minjun = new Soldier({
+  name: '김민준', rank: 'private', skin: 0xf6d2b8, blush: 0xf4a398, blushAmt: 0.5, lips: 0xd07a74, hair: 0x120d0b,
+  iris: '#47291a', eyeSize: 1.1, jaw: 0.5, browAngle: 0.1, browThick: 0.95, lash: 1.2, build: 0.96, height: 0.99,
+});
+minjun.holdRifle(buildRifle());
+minjun.setPose('rifle');
+minjun.root.visible = false;
+scene.add(minjun.root);
+
+// extra soldiers for life in the background
+const extras = [];
+[[-11, 11.5, 2.6, 0xf0c8ab, 'parade'], [-12.2, 11.2, 2.0, 0xe2b393, 'handsBack']].forEach(([x, z, ry, skin, pose], i) => {
+  const s = new Soldier({ name: i ? '이도윤' : '최서준', rank: 'pfc', skin, eyeSize: 1.02, jaw: 0.45 });
+  s.root.position.set(x, 0, z); s.root.rotation.y = ry; s.setPose(pose);
+  scene.add(s.root); extras.push(s);
+  world.colliders.push({ type: 'circle', x, z, r: 0.45 });
+});
+extras[0].lookTarget = extras[1].bones.head; extras[1].lookTarget = extras[0].bones.head;
+
+// ------------------------------------------------------------------ first person rifle
+const vm = new THREE.Group(); // view-model root (child of camera)
+camera.add(vm);
+const fpRifle = buildRifle();
+const sleeveMat = uniformMaterial();
+const skinVM = new THREE.MeshPhysicalMaterial({ color: 0xf2cbb0, roughness: 0.55, sheen: 0.3, sheenColor: new THREE.Color(0xffd0c0) });
+fpRifle.add(buildViewmodelArms(sleeveMat));
+vm.add(fpRifle);
+fpRifle.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+raycastBlock(vm);
+vm.visible = false;
+const HIP = new THREE.Vector3(0.105, -0.105, -0.3);
+const ADS = new THREE.Vector3(0, -0.0006, -0.31);
+const HIP_ROT = new THREE.Euler(0.02, 0.06, -0.05);
+
+// muzzle flash
+const flashTex = radialSprite('rgba(255,236,190,1)', 'rgba(255,120,20,0)', 128, true);
+const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+flash.scale.setScalar(0.16); flash.visible = false;
+fpRifle.userData.muzzle.add(flash);
+const flashCone = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.2, 10, 1, true), new THREE.MeshBasicMaterial({ map: flashTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+flashCone.rotation.x = -Math.PI / 2; flashCone.position.z = -0.09; flashCone.visible = false;
+fpRifle.userData.muzzle.add(flashCone);
+const flashLight = new THREE.PointLight(0xffb060, 0, 6, 2);
+fpRifle.userData.muzzle.add(flashLight);
+
+// ------------------------------------------------------------------ effects
+const fx = [];
+const dustTex = radialSprite('rgba(170,150,120,0.9)', 'rgba(150,130,100,0)', 64);
+const holeTex = bulletHoleTexture();
+const holeMat = new THREE.MeshBasicMaterial({ map: holeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+function dustPuff(p, n) {
+  for (let i = 0; i < 6; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, depthWrite: false, opacity: 0.9 }));
+    s.position.copy(p); s.scale.setScalar(0.08);
+    scene.add(s);
+    const v = n.clone().multiplyScalar(1 + Math.random()).add(new THREE.Vector3((Math.random() - 0.5), Math.random() * 1.2, (Math.random() - 0.5)).multiplyScalar(0.8));
+    fx.push({ obj: s, vel: v, life: 0.9 + Math.random() * 0.5, age: 0, grow: 0.9, kind: 'dust' });
+  }
+}
+function ejectCasing() {
+  const c = buildCasing();
+  fpRifle.userData.ejector.getWorldPosition(c.position);
+  c.quaternion.copy(camera.quaternion);
+  scene.add(c);
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  const up = new THREE.Vector3(0, 1, 0);
+  const back = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
+  const v = right.multiplyScalar(2.2 + Math.random()).add(up.multiplyScalar(1.6 + Math.random())).add(back.multiplyScalar(0.4));
+  fx.push({ obj: c, vel: v, spin: new THREE.Vector3(Math.random() * 20, Math.random() * 20, Math.random() * 20), life: 6, age: 0, kind: 'casing' });
+  audio.casing();
+}
+function updateFx(dt) {
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i]; f.age += dt;
+    if (f.kind === 'dust') {
+      f.obj.position.addScaledVector(f.vel, dt); f.vel.multiplyScalar(Math.exp(-dt * 3)); f.vel.y -= dt * 0.3;
+      f.obj.scale.setScalar(0.08 + f.age * f.grow); f.obj.material.opacity = 0.75 * (1 - f.age / f.life);
+    } else if (f.kind === 'casing') {
+      f.vel.y -= 9.8 * dt; f.obj.position.addScaledVector(f.vel, dt);
+      f.obj.rotation.x += f.spin.x * dt; f.obj.rotation.y += f.spin.y * dt;
+      if (f.obj.position.y < 0.006) { f.obj.position.y = 0.006; f.vel.y *= -0.3; f.vel.x *= 0.5; f.vel.z *= 0.5; f.spin.multiplyScalar(0.5); f.obj.rotation.x = Math.PI / 2; }
+    }
+    if (f.age > f.life) { scene.remove(f.obj); fx.splice(i, 1); }
+  }
+}
+
+// ------------------------------------------------------------------ input
+const keys = {};
+let mouseDX = 0, mouseDY = 0;
+let pointerLocked = false, lockFailed = false;
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); advance(); }
+  if (e.code === 'KeyR' && state.mode === 'play') startReload();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+document.addEventListener('mousemove', e => {
+  if (pointerLocked || (lockFailed && state.mode === 'play')) { mouseDX += e.movementX; mouseDY += e.movementY; }
+});
+document.addEventListener('contextmenu', e => e.preventDefault());
+let adsHeld = false;
+document.addEventListener('mousedown', e => {
+  if (!state.started) return;
+  if (state.mode === 'cine') { if (e.button === 0) advance(); return; }
+  if (state.mode === 'play') {
+    if (!pointerLocked && !lockFailed) { requestLock(); return; }
+    if (e.button === 0) fire();
+    if (e.button === 2) adsHeld = true;
+  }
+});
+document.addEventListener('mouseup', e => { if (e.button === 2) adsHeld = false; });
+document.addEventListener('pointerlockchange', () => {
+  pointerLocked = document.pointerLockElement === renderer.domElement;
+  $('paused').classList.toggle('hidden', pointerLocked || lockFailed || state.mode !== 'play');
+});
+document.addEventListener('pointerlockerror', () => { lockFailed = true; $('paused').classList.add('hidden'); });
+$('paused').addEventListener('click', () => requestLock());
+function requestLock() {
+  try {
+    const p = renderer.domElement.requestPointerLock();
+    if (p && p.catch) p.catch(() => { lockFailed = true; });
+  } catch (e) { lockFailed = true; }
+}
+
+// ------------------------------------------------------------------ game state
+const state = {
+  started: false, mode: 'title', // title | cine | play | end
+  pos: LAYOUT.spawn.clone(), yaw: 0, pitch: 0, vel: new THREE.Vector3(),
+  bob: 0, stepT: 0, ads: 0, recoil: 0, recoilRot: 0, swayX: 0, swayY: 0,
+  ammo: 30, reserve: 90, reloading: 0, cooldown: 0,
+  hits: 0, objective: null, marker: null, shooting: false,
+};
+
+// ------------------------------------------------------------------ cinematic helpers
+const cam = { tween: null };
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+function v3(a) { return a.isVector3 ? a.clone() : new THREE.Vector3(...a); }
+function shot({ from, to, lookFrom, lookTo, dur = 3, fov, easing = ease, hold = false }) {
+  to = to || from; lookTo = lookTo || lookFrom;
+  const tw = { from: v3(from), to: v3(to), lf: v3(lookFrom), lt: v3(lookTo), dur, t: 0, easing, fov0: camera.fov, fov1: fov ?? camera.fov };
+  cam.tween = tw;
+  applyTween(tw, 0);
+  return new Promise(res => { tw.done = res; if (dur <= 0) { applyTween(tw, 1); res(); } });
+}
+const _look = new THREE.Vector3();
+function applyTween(tw, u) {
+  const e = tw.easing(Math.min(1, u));
+  camera.position.lerpVectors(tw.from, tw.to, e);
+  _look.lerpVectors(tw.lf, tw.lt, e);
+  camera.lookAt(_look);
+  camera.fov = tw.fov0 + (tw.fov1 - tw.fov0) * e; camera.updateProjectionMatrix();
+}
+function updateCam(dt) {
+  const tw = cam.tween; if (!tw) return;
+  tw.t += dt; applyTween(tw, tw.t / tw.dur);
+  if (tw.t >= tw.dur && tw.done) { const d = tw.done; tw.done = null; d(); }
+}
+const wait = s => new Promise(r => setTimeout(r, s * 1000));
+function setCine(on) {
+  document.body.classList.toggle('cine', on);
+  state.mode = on ? 'cine' : 'play';
+  vm.visible = !on;
+  minjun.root.visible = on;
+  if (on) { adsHeld = false; cam.tween = null; } else { cam.tween = null; }
+  $('paused').classList.add('hidden');
+}
+function fade(to, dur = 1) {
+  const f = $('fade'); f.style.transition = `opacity ${dur}s ease`; f.style.opacity = to;
+  return wait(dur);
+}
+async function caption(text, hold = 2.8) {
+  const c = $('caption'); c.textContent = text; c.classList.remove('hidden', 'out');
+  void c.offsetWidth; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = '';
+  audio.speak(text, 'narr');
+  await wait(hold);
+  c.classList.add('out'); await wait(0.8); c.classList.add('hidden');
+}
+
+// dialogue with typewriter & lip-sync
+let dlg = null;
+function say(who, text, { speaker = null, smile = 0 } = {}) {
+  const box = $('dialog'), nm = $('dlgName'), tx = $('dlgText');
+  box.classList.remove('hidden', 'narr');
+  nm.className = 'name' + (who === 'player' ? ' player' : '');
+  nm.textContent = who === 'player' ? '이등병 김민준' : who === 'sergeant' ? '상사 박태훈' : '';
+  if (!who || who === 'narr') { box.classList.add('narr'); nm.className = 'name narr'; }
+  tx.textContent = '';
+  if (speaker) speaker.smile = smile;
+  audio.speak(text, who);
+  return new Promise(res => {
+    dlg = { text, i: 0, t: 0, speaker, done: false, res };
+  });
+}
+function updateDialog(dt) {
+  if (!dlg || dlg.done) return;
+  dlg.t += dt;
+  while (dlg.t > 0.045 && dlg.i < dlg.text.length) {
+    dlg.t -= 0.045; dlg.i++;
+    const ch = dlg.text[dlg.i - 1];
+    if (dlg.speaker && /[가-힣a-zA-Z]/.test(ch)) dlg.speaker.say();
+    $('dlgText').textContent = dlg.text.slice(0, dlg.i);
+  }
+  if (dlg.i >= dlg.text.length) dlg.typed = true;
+}
+function advance() {
+  if (!dlg) return;
+  if (!dlg.typed) { dlg.i = dlg.text.length; $('dlgText').textContent = dlg.text; dlg.typed = true; return; }
+  const r = dlg.res; dlg.done = true; dlg = null;
+  $('dialog').classList.add('hidden');
+  audio.blip();
+  r();
+}
+
+// camera framing helpers
+function headPos(s, dy = 0) { const p = new THREE.Vector3(); s.bones.head.getWorldPosition(p); p.y += 0.04 + dy; return p; }
+function facing(s) { const a = s.root.rotation.y; return new THREE.Vector3(Math.sin(a), 0, Math.cos(a)); }
+function frontCam(s, dist = 1.1, side = 0.35, up = 0.02) {
+  const h = headPos(s); const f = facing(s); const r = new THREE.Vector3(f.z, 0, -f.x);
+  return h.clone().addScaledVector(f, dist).addScaledVector(r, side).add(new THREE.Vector3(0, up, 0));
+}
+function faceToward(s, p) { s.root.rotation.y = Math.atan2(p.x - s.root.position.x, p.z - s.root.position.z); }
+function eyeFromState() { return new THREE.Vector3(state.pos.x, 1.62, state.pos.z); }
+function fpLookPoint() {
+  const d = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(state.pitch, state.yaw, 0, 'YXZ'));
+  return eyeFromState().add(d.multiplyScalar(10));
+}
+
+// walk a soldier along a straight line (cinematic)
+function walkTo(s, target, speed = 1.3) {
+  return new Promise(res => { s.walk = { target: target.clone(), speed, res }; faceToward(s, target); });
+}
+function updateWalk(s, dt) {
+  const w = s.walk;
+  if (!w) { s.walkSpeed += (0 - s.walkSpeed) * Math.min(1, dt * 6); return; }
+  const d = w.target.clone().sub(s.root.position); d.y = 0;
+  const dist = d.length();
+  if (dist < 0.05) { s.walk = null; w.res(); return; }
+  s.walkSpeed += (w.speed / 1.4 - s.walkSpeed) * Math.min(1, dt * 5);
+  s.root.position.addScaledVector(d.normalize(), Math.min(dist, w.speed * dt));
+}
+
+// ------------------------------------------------------------------ objectives / HUD
+function setObjective(text) {
+  state.objective = text;
+  $('objective').classList.toggle('hidden', !text);
+  $('objText').textContent = text || '';
+}
+let hintTimer = null;
+function hint(html, secs = 0) {
+  const h = $('hint'); h.innerHTML = html; h.classList.remove('hidden');
+  clearTimeout(hintTimer);
+  if (secs) hintTimer = setTimeout(() => h.classList.add('hidden'), secs * 1000);
+}
+function hideHint() { $('hint').classList.add('hidden'); }
+function updateHUD() {
+  $('ammoNow').textContent = state.ammo; $('ammoRes').textContent = state.reserve;
+  $('crosshair').classList.toggle('ads', state.ads > 0.5);
+  const mk = $('marker');
+  if (state.marker && state.mode === 'play') {
+    const p = state.marker.clone().project(camera);
+    const behind = p.z > 1;
+    if (!behind) {
+      mk.classList.remove('hidden');
+      mk.style.left = ((p.x * 0.5 + 0.5) * innerWidth) + 'px';
+      mk.style.top = ((-p.y * 0.5 + 0.5) * innerHeight) + 'px';
+      const d = state.marker.distanceTo(camera.position);
+      $('markerDist').textContent = Math.max(0, d - 0.5).toFixed(0) + 'm';
+    } else mk.classList.add('hidden');
+  } else mk.classList.add('hidden');
+}
+
+// ------------------------------------------------------------------ player movement (FP)
+function collide(p) {
+  const B = LAYOUT.bounds;
+  p.x = THREE.MathUtils.clamp(p.x, B.minX, B.maxX);
+  p.z = THREE.MathUtils.clamp(p.z, B.minZ, B.maxZ);
+  const r = 0.35;
+  const circles = [...world.colliders, { type: 'circle', x: sergeant.root.position.x, z: sergeant.root.position.z, r: 0.45 }];
+  for (const c of circles) {
+    if (c.type === 'circle') {
+      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r;
+      if (d < m && d > 1e-4) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; }
+    } else {
+      if (p.x > c.minX - r && p.x < c.maxX + r && p.z > c.minZ - r && p.z < c.maxZ + r) {
+        const pen = [p.x - (c.minX - r), (c.maxX + r) - p.x, p.z - (c.minZ - r), (c.maxZ + r) - p.z];
+        const i = pen.indexOf(Math.min(...pen));
+        if (i === 0) p.x = c.minX - r; else if (i === 1) p.x = c.maxX + r; else if (i === 2) p.z = c.minZ - r; else p.z = c.maxZ + r;
+      }
+    }
+  }
+}
+function updatePlayer(dt) {
+  const sens = 0.0022 * (1 - state.ads * 0.45);
+  state.yaw -= mouseDX * sens; state.pitch -= mouseDY * sens;
+  state.swayX += mouseDX * 0.00004; state.swayY += mouseDY * 0.00004;
+  mouseDX = mouseDY = 0;
+  state.pitch = THREE.MathUtils.clamp(state.pitch, -1.45, 1.45);
+  const fwd = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const wish = new THREE.Vector3();
+  if (keys.KeyW || keys.ArrowUp) wish.add(fwd);
+  if (keys.KeyS || keys.ArrowDown) wish.sub(fwd);
+  if (keys.KeyD || keys.ArrowRight) wish.add(right);
+  if (keys.KeyA || keys.ArrowLeft) wish.sub(right);
+  const running = keys.ShiftLeft || keys.ShiftRight;
+  const speed = (running ? 5.6 : 3.4) * (1 - state.ads * 0.5);
+  if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
+  state.vel.lerp(wish, 1 - Math.exp(-dt * 10));
+  state.pos.addScaledVector(state.vel, dt);
+  collide(state.pos);
+  const sp = state.vel.length();
+  state.bob += dt * sp * 2.2;
+  if (sp > 0.5) { state.stepT -= dt * sp; if (state.stepT <= 0) { audio.step(); state.stepT = 1.9; } }
+  const bobY = Math.sin(state.bob * 2) * 0.035 * Math.min(1, sp / 3) * (1 - state.ads * 0.8);
+  camera.position.set(state.pos.x, 1.62 + bobY, state.pos.z);
+  camera.rotation.set(state.pitch + state.recoilRot, state.yaw, Math.sin(state.bob) * 0.004 * Math.min(1, sp / 3));
+  // ADS
+  const want = adsHeld && !state.reloading ? 1 : 0;
+  state.ads += (want - state.ads) * (1 - Math.exp(-dt * 14));
+  const fov = 70 - state.ads * 20;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  // recoil recovery
+  state.recoil *= Math.exp(-dt * 12);
+  state.recoilRot *= Math.exp(-dt * 7);
+  state.swayX *= Math.exp(-dt * 8); state.swayY *= Math.exp(-dt * 8);
+  state.cooldown -= dt;
+  // view-model placement
+  const p = HIP.clone().lerp(ADS, state.ads);
+  const bobK = Math.min(1, sp / 3) * (1 - state.ads * 0.85);
+  p.x += Math.sin(state.bob) * 0.012 * bobK - state.swayX;
+  p.y += Math.abs(Math.cos(state.bob)) * 0.01 * bobK + state.swayY + Math.sin(performance.now() / 900) * 0.0018 * (1 - state.ads);
+  p.z += state.recoil * 0.06;
+  vm.position.copy(p);
+  const hk = 1 - state.ads;
+  vm.rotation.set(HIP_ROT.x * hk + state.recoil * 0.12 + state.swayY * 2, HIP_ROT.y * hk + state.swayX * 2, HIP_ROT.z * hk + Math.sin(state.bob) * 0.01 * bobK);
+  // reload animation
+  const mag = fpRifle.userData.mag;
+  if (state.reloading > 0) {
+    state.reloading -= dt;
+    const u = 1 - state.reloading / 1.9;
+    const tilt = Math.sin(Math.min(1, u) * Math.PI);
+    vm.rotation.z += tilt * 0.45; vm.rotation.x += tilt * 0.15; vm.position.y -= tilt * 0.03;
+    if (u < 0.3) mag.position.set(0, -u / 0.3 * 0.25, 0);
+    else if (u < 0.55) mag.position.set(0, -0.6, 0);
+    else if (u < 0.75) mag.position.set(0, -0.25 * (1 - (u - 0.55) / 0.2), 0);
+    else mag.position.set(0, 0, 0);
+    const ch = fpRifle.userData.chargingHandle;
+    ch.position.z = (u > 0.8 && u < 0.92) ? 0.07 : 0.0;
+    if (state.reloading <= 0) { state.reloading = 0; const n = Math.min(30 - state.ammo, state.reserve); state.ammo += n; state.reserve -= n; mag.position.set(0, 0, 0); }
+  }
+}
+
+// ------------------------------------------------------------------ shooting
+const ray = new THREE.Raycaster();
+function fire() {
+  if (state.reloading || state.cooldown > 0) return;
+  if (state.ammo <= 0) { audio.click(); hint('탄창이 비었다! <kbd>R</kbd> 재장전', 2.5); return; }
+  state.ammo--; state.cooldown = 0.11;
+  audio.gunshot();
+  state.recoil = 1; state.recoilRot += 0.018 * (1 - state.ads * 0.4);
+  state.pitch += 0.006;
+  // flash
+  flash.visible = flashCone.visible = true; flash.material.rotation = Math.random() * 6; flash.scale.setScalar(0.12 + Math.random() * 0.08);
+  flashLight.intensity = 6;
+  setTimeout(() => { flash.visible = flashCone.visible = false; flashLight.intensity = 0; }, 45);
+  ejectCasing();
+  // trigger
+  // hitscan
+  const spread = 0.012 * (1 - state.ads) + 0.0015;
+  const dir = new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, -1).normalize().applyQuaternion(camera.quaternion);
+  const origin = new THREE.Vector3(); camera.getWorldPosition(origin);
+  ray.set(origin, dir); ray.far = 400; ray.camera = camera;
+  const hits = ray.intersectObjects(scene.children, true).filter(h => !h.object.isSprite && visibleChain(h.object));
+  if (!hits.length) return;
+  const h = hits[0];
+  const ti = h.object.userData.targetIndex;
+  if (ti !== undefined) {
+    const tg = world.targets[ti];
+    const hole = new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.035), holeMat);
+    hole.position.copy(h.object.worldToLocal(h.point.clone())); hole.position.z = 0.0125;
+    h.object.add(hole);
+    $('hitmark').classList.remove('on'); void $('hitmark').offsetWidth; $('hitmark').classList.add('on');
+    audio.hit();
+    if (state.shooting && tg.up && !tg.down) {
+      tg.down = true; tg.targetAngle = -Math.PI / 2;
+      setTimeout(() => audio.targetFall(), 120);
+      state.hits++;
+      setObjective(`과녁 맞히기 (${state.hits}/3)`);
+      if (state.hits >= 3) onRangeComplete();
+    }
+  } else {
+    const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+    dustPuff(h.point.clone().addScaledVector(n, 0.02), n);
+  }
+}
+function visibleChain(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+function startReload() {
+  if (state.reloading || state.ammo >= 30 || state.reserve <= 0) return;
+  state.reloading = 1.9; audio.reload(); hideHint();
+}
+
+// ------------------------------------------------------------------ story
+async function story() {
+  const S = LAYOUT;
+  setCine(true);
+  sergeant.lookTarget = camera;
+  minjun.root.position.set(0, 0, S.barracksZ - 0.4);
+  minjun.root.rotation.y = Math.PI;
+  minjun.setPose('rifle');
+
+  // 1. Morning — flag & sky
+  shot({ from: [-2.6, 1.3, 1.5], to: [-3.6, 2.4, 1.2], lookFrom: [-7.2, 9.6, 6], lookTo: [-7.4, 8.4, 6.2], dur: 7.5, fov: 55 });
+  await fade(0, 2.2);
+  await caption('아침이다.', 2.6);
+  // 2. Barracks door — Minjun steps out
+  shot({ from: [3.4, 1.45, 8.2], to: [2.4, 1.55, 9.3], lookFrom: [0, 1.4, 13.5], lookTo: [0, 1.5, 11.2], dur: 7, fov: 45 });
+  minjun.lookTarget = null;
+  const walking = walkTo(minjun, new THREE.Vector3(0, 0, 11), 1.2);
+  await caption('나는 이등병, 이름은 김민준이다.', 3.2);
+  await walking;
+  minjun.lookTarget = new THREE.Vector3(6, 3, -10);
+  await minjun.playGesture('stretch', 2.2);
+
+  // 3. Sergeant calls
+  faceToward(sergeant, minjun.root.position);
+  sergeant.setPose('idle');
+  shot({ from: frontCam(sergeant, 2.6, 0.9, 0.05), to: frontCam(sergeant, 1.25, 0.32, 0.0), lookFrom: headPos(sergeant, -0.25), lookTo: headPos(sergeant, -0.04), dur: 3.2, fov: 35 });
+  sergeant.playGesture('beckon', 2.6);
+  await say('sergeant', '야, 김민준! 잠깐 와 봐.', { speaker: sergeant, smile: 0.3 });
+
+  // 4. Minjun replies
+  faceToward(minjun, sergeant.root.position);
+  minjun.lookTarget = headPos(sergeant);
+  shot({ from: frontCam(minjun, 1.5, -0.45, 0.02), to: frontCam(minjun, 1.15, -0.3, 0.0), lookFrom: headPos(minjun, -0.08), lookTo: headPos(minjun, -0.04), dur: 2.5, fov: 35 });
+  minjun.playGesture('raiseHand', 1.8);
+  await say('player', '네, 갈게요!', { speaker: minjun, smile: 0.6 });
+
+  // 5. Blend into first person
+  state.pos.set(minjun.root.position.x, 0, minjun.root.position.z);
+  const toSgt = sergeant.root.position.clone().sub(state.pos);
+  state.yaw = Math.atan2(-toSgt.x, -toSgt.z); state.pitch = -0.02;
+  await shot({ from: camera.position.clone(), to: eyeFromState(), lookFrom: headPos(minjun), lookTo: fpLookPoint(), dur: 1.4, fov: 70 });
+  setCine(false);
+  sergeant.setPose('handsBack');
+  sergeant.lookTarget = camera;
+  if (!pointerLocked && !lockFailed) $('paused').classList.remove('hidden');
+
+  // ---- Gameplay: go to the sergeant
+  setObjective('상사님에게 가기');
+  state.marker = headPos(sergeant, 0.45);
+  hint('<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 · <kbd>Shift</kbd> 달리기 · 마우스로 둘러보기', 7);
+  await until(() => Math.hypot(state.pos.x - sergeant.root.position.x, state.pos.z - sergeant.root.position.z) < 2.4);
+  state.marker = null; setObjective(null); hideHint();
+
+  // 6. Conversation at the range
+  setCine(true);
+  const sp = sergeant.root.position;
+  const dirTo = state.pos.clone().sub(sp).setY(0).normalize();
+  minjun.root.position.copy(sp).addScaledVector(dirTo, 1.45);
+  faceToward(minjun, sp); faceToward(sergeant, minjun.root.position);
+  minjun.lookTarget = headPos(sergeant); sergeant.lookTarget = minjun.bones.head;
+  minjun.setPose('rifle');
+  // side two-shot for the salute
+  const mid = sp.clone().lerp(minjun.root.position, 0.5);
+  const side = new THREE.Vector3(dirTo.z, 0, -dirTo.x);
+  shot({ from: mid.clone().addScaledVector(side, 3.4).setY(1.35), to: mid.clone().addScaledVector(side, 2.9).setY(1.4), lookFrom: mid.clone().setY(1.25), lookTo: mid.clone().setY(1.3), dur: 3, fov: 40 });
+  await wait(0.3);
+  minjun.playGesture('salute', 2.4);
+  await wait(0.4);
+  await say('player', '상사님, 부르셨습니까?!', { speaker: minjun, smile: 0.1 });
+
+  // over-the-shoulder on the sergeant
+  const ots = minjun.root.position.clone().addScaledVector(side, -0.45).addScaledVector(dirTo, 0.55).setY(1.72);
+  shot({ from: ots, to: ots.clone().addScaledVector(dirTo, -0.3), lookFrom: headPos(sergeant, -0.05), lookTo: headPos(sergeant, -0.03), dur: 4, fov: 32 });
+  sergeant.playGesture('nod', 1.0);
+  await say('sergeant', '그래. 오늘 일등병 돼야지.', { speaker: sergeant, smile: 0.9 });
+
+  // sergeant points to the targets – they pop up
+  const tgtCenter = new THREE.Vector3(0.3, 1.0, -25);
+  sergeant.lookTarget = tgtCenter;
+  faceToward(sergeant, new THREE.Vector3(sp.x - 1.5, 0, sp.z - 6));
+  sergeant.playGesture('point', 3.2);
+  shot({ from: frontCam(sergeant, 1.6, 0.9, 0.0), to: frontCam(sergeant, 1.4, 0.7, 0.0), lookFrom: headPos(sergeant, -0.2), lookTo: headPos(sergeant, -0.15), dur: 2.5, fov: 40 });
+  const sayP = say('sergeant', '들고 있는 그 총으로 쏴 봐. 저 과녁.', { speaker: sergeant, smile: 0.2 });
+  await wait(1.6);
+  await shot({ from: [1.5, 1.7, -8.5], to: [0.6, 1.5, -12], lookFrom: [0, 1.1, -18], lookTo: tgtCenter, dur: 2.4, fov: 40 });
+  for (const tg of world.targets) { tg.up = true; tg.targetAngle = 0; audio.targetFall(); await wait(0.35); }
+  await sayP;
+
+  // move to the firing point
+  await fade(1, 0.6);
+  state.pos.copy(S.firingPoint); state.yaw = 0; state.pitch = -0.03; state.vel.set(0, 0, 0);
+  sergeant.root.position.set(2.6, 0, -7.4);
+  faceToward(sergeant, new THREE.Vector3(1.2, 0, -25));
+  sergeant.setPose('handsBack'); sergeant.lookTarget = tgtCenter;
+  camera.position.copy(eyeFromState()); camera.lookAt(fpLookPoint()); camera.fov = 70; camera.updateProjectionMatrix();
+  setCine(false);
+  await fade(0, 0.7);
+
+  // ---- Gameplay: shoot
+  state.shooting = true;
+  $('ammo').classList.remove('hidden');
+  setObjective('과녁 맞히기 (0/3)');
+  hint('<kbd>좌클릭</kbd> 사격 · <kbd>우클릭</kbd> 누르고 있으면 조준 · <kbd>R</kbd> 재장전', 9);
+  await new Promise(r => { state.onRange = r; });
+
+  // 7. Ending
+  await wait(1.1);
+  setCine(true);
+  state.shooting = false;
+  minjun.root.position.copy(state.pos); faceToward(minjun, new THREE.Vector3(0, 0, -25));
+  faceToward(sergeant, minjun.root.position); sergeant.lookTarget = minjun.bones.head; sergeant.setPose('idle');
+  shot({ from: frontCam(sergeant, 2.0, -0.6, 0.0), to: frontCam(sergeant, 1.2, -0.3, 0.0), lookFrom: headPos(sergeant, -0.2), lookTo: headPos(sergeant, -0.05), dur: 2.5, fov: 35 });
+  sergeant.playGesture('thumbsUp', 2.8);
+  await wait(0.5);
+  await say('sergeant', '잘했다!', { speaker: sergeant, smile: 1 });
+  await fade(1, 1.6);
+  state.mode = 'end';
+  const end = document.createElement('div'); end.id = 'endcard';
+  end.innerHTML = '<div><h2>TO BE CONTINUED</h2><p>다음 이야기는 곧…</p></div>';
+  document.body.appendChild(end);
+  document.exitPointerLock?.();
+}
+function onRangeComplete() { hint('명중! 과녁 3개 모두 쓰러뜨렸다.', 3); setObjective(null); if (state.onRange) state.onRange(); }
+function until(fn) { return new Promise(res => { const ch = () => fn() ? res() : requestAnimationFrame(ch); ch(); }); }
+
+// ------------------------------------------------------------------ loop
+const timer = new THREE.Timer();
+let elapsed = 0;
+function frame() {
+  timer.update(); const dt = Math.min(0.05, timer.getDelta());
+  elapsed += dt;
+  for (const u of world.update) u(elapsed, dt);
+  if (state.mode === 'play') updatePlayer(dt);
+  else updateCam(dt);
+  updateWalk(minjun, dt); updateWalk(sergeant, dt);
+  sergeant.update(dt); minjun.update(dt); extras.forEach(e => e.update(dt));
+  updateDialog(dt);
+  updateFx(dt);
+  updateHUD();
+  renderer.render(scene, camera);
+}
+
+// title camera (slow orbit behind the menu)
+let titleT = 0;
+function titleFrame() {
+  if (state.started) return;
+  titleT += 0.004;
+  camera.position.set(Math.sin(titleT) * 16, 4.5, -4 + Math.cos(titleT) * 16);
+  camera.lookAt(0, 1.5, -6);
+}
+renderer.setAnimationLoop(() => { titleFrame(); frame(); });
+
+// prime shaders, then enable start
+await renderer.compileAsync?.(scene, camera).catch?.(() => {});
+$('startBtn').disabled = false; $('startBtn').textContent = '시작하기';
+$('startBtn').addEventListener('click', start);
+function start() {
+  if (state.started) return;
+  audio.unlock();
+  audio.voiceOn = $('voiceOpt').checked;
+  state.started = true;
+  requestLock();
+  $('title').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 1;
+  story();
+}
+$('fade').style.opacity = 0;
+
+// debug / testing hooks
+window.__game = { setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };
