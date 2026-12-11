@@ -19,7 +19,15 @@ renderer.toneMappingExposure = 0.95;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 $('app').appendChild(renderer.domElement);
-await renderer.init();
+try {
+  await renderer.init();
+} catch (e) {
+  $('startBtn').textContent = '이 기기에서는 실행할 수 없어요';
+  $('gpu').innerHTML = '이 브라우저(또는 앱 안의 화면)에서 3D 그래픽(WebGPU/WebGL)을 쓸 수 없습니다.<br>PC의 <b>Chrome</b> 또는 <b>Edge</b>에서 링크를 열어 주세요.';
+  $('gpu').style.opacity = 0.9; $('gpu').style.fontSize = '14px'; $('gpu').style.letterSpacing = '0';
+  console.warn('3D init failed', e);
+  await new Promise(() => {}); // stop here: the title screen explains what to do
+}
 const backendName = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2 (WebGPU 미지원 브라우저 – 자동 대체)';
 $('gpu').textContent = 'RENDERER · ' + backendName;
 
