@@ -10,9 +10,13 @@ window.addEventListener('error', e => showErr(e.message + '\n' + (e.error?.stack
 window.addEventListener('unhandledrejection', e => showErr(String(e.reason?.stack || e.reason)));
 function showErr(msg) { const el = $('err'); el.textContent = msg; el.classList.remove('hidden'); console.error(msg); }
 
+// touch device (phone / tablet): virtual joystick + buttons, lighter rendering
+const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches;
+if (isTouch) document.body.classList.add('touch');
+
 // ------------------------------------------------------------------ renderer
 const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
@@ -46,7 +50,7 @@ addEventListener('resize', () => {
 });
 
 const audio = new Audio();
-const world = buildWorld(scene, renderer);
+const world = buildWorld(scene, renderer, { lite: isTouch });
 const raycastBlock = o => { o.traverse(c => { c.raycast = () => {}; }); };
 scene.traverse(o => { if (o.isInstancedMesh && o.material.alphaTest) o.raycast = () => {}; });
 scene.children.filter(o => o.constructor.name === 'SkyMesh' || o.isSkyMesh).forEach(raycastBlock);
@@ -164,7 +168,7 @@ document.addEventListener('mousemove', e => {
 document.addEventListener('contextmenu', e => e.preventDefault());
 let adsHeld = false;
 document.addEventListener('mousedown', e => {
-  if (!state.started) return;
+  if (!state.started || isTouch) return;
   if (state.mode === 'cine') { if (e.button === 0) advance(); return; }
   if (state.mode === 'play') {
     if (!pointerLocked && !lockFailed) { requestLock(); return; }
@@ -184,6 +188,63 @@ function requestLock() {
     const p = renderer.domElement.requestPointerLock();
     if (p && p.catch) p.catch(() => { lockFailed = true; });
   } catch (e) { lockFailed = true; }
+}
+
+// ------------------------------------------------------------------ touch controls
+const touch = { move: { active: false, x: 0, y: 0, id: null, cx: 0, cy: 0 }, look: { id: null, x: 0, y: 0 } };
+function setupTouch() {
+  const stick = $('stick'), knob = $('knob'), R = 56;
+  const opt = { passive: false };
+  stick.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const t = e.changedTouches[0], r = stick.getBoundingClientRect();
+    Object.assign(touch.move, { active: true, id: t.identifier, cx: r.left + r.width / 2, cy: r.top + r.height / 2 });
+    moveStick(t);
+  }, opt);
+  const moveStick = t => {
+    let dx = t.clientX - touch.move.cx, dy = t.clientY - touch.move.cy;
+    const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
+    touch.move.x = dx / R; touch.move.y = -dy / R;
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  };
+  const endStick = () => { Object.assign(touch.move, { active: false, x: 0, y: 0, id: null }); knob.style.transform = ''; };
+  // look: drag anywhere that is not a control
+  const app = $('app');
+  app.addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (state.mode === 'cine') { advance(); return; }
+    const t = e.changedTouches[0];
+    if (touch.look.id === null) Object.assign(touch.look, { id: t.identifier, x: t.clientX, y: t.clientY });
+  }, opt);
+  document.addEventListener('touchmove', e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === touch.move.id) moveStick(t);
+      else if (t.identifier === touch.look.id) {
+        if (state.mode === 'play') { mouseDX += (t.clientX - touch.look.x) * 1.6; mouseDY += (t.clientY - touch.look.y) * 1.6; }
+        touch.look.x = t.clientX; touch.look.y = t.clientY;
+      }
+    }
+    e.preventDefault();
+  }, opt);
+  const end = e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === touch.move.id) endStick();
+      if (t.identifier === touch.look.id) touch.look.id = null;
+    }
+  };
+  document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+  // buttons
+  const btn = (id, fn) => $(id).addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, opt);
+  btn('btnFire', () => { if (state.mode === 'play') fire(); });
+  btn('btnAim', () => { adsHeld = !adsHeld; $('btnAim').classList.toggle('on', adsHeld); });
+  btn('btnReload', () => { if (state.mode === 'play') startReload(); });
+  // dialogue box / overlays: tap to advance
+  for (const id of ['dialog', 'caption', 'bars']) $(id).addEventListener('touchstart', e => { e.preventDefault(); advance(); }, opt);
+  $('touch').classList.remove('hidden');
+}
+async function goFullscreen() {
+  try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch (e) { /* not allowed in this frame */ }
+  try { await screen.orientation?.lock?.('landscape'); } catch (e) { /* not supported */ }
 }
 
 // ------------------------------------------------------------------ game state
@@ -366,9 +427,12 @@ function updatePlayer(dt) {
   if (keys.KeyS || keys.ArrowDown) wish.sub(fwd);
   if (keys.KeyD || keys.ArrowRight) wish.add(right);
   if (keys.KeyA || keys.ArrowLeft) wish.sub(right);
-  const running = keys.ShiftLeft || keys.ShiftRight;
+  // virtual joystick (y up = forward)
+  if (touch.move.active) wish.addScaledVector(fwd, touch.move.y).addScaledVector(right, touch.move.x);
+  const running = keys.ShiftLeft || keys.ShiftRight || (touch.move.active && Math.hypot(touch.move.x, touch.move.y) > 0.92);
   const speed = (running ? 5.6 : 3.4) * (1 - state.ads * 0.5);
-  if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
+  const wl = wish.length();
+  if (wl > 0) wish.multiplyScalar(speed / (touch.move.active ? Math.max(1, wl) : wl)); // joystick keeps analog speed
   state.vel.lerp(wish, 1 - Math.exp(-dt * 10));
   state.pos.addScaledVector(state.vel, dt);
   collide(state.pos);
@@ -418,7 +482,7 @@ function updatePlayer(dt) {
 const ray = new THREE.Raycaster();
 function fire() {
   if (state.reloading || state.cooldown > 0) return;
-  if (state.ammo <= 0) { audio.click(); hint('탄창이 비었다! <kbd>R</kbd> 재장전', 2.5); return; }
+  if (state.ammo <= 0) { audio.click(); hint(isTouch ? '탄창이 비었다! <b>재장전</b> 버튼' : '탄창이 비었다! <kbd>R</kbd> 재장전', 2.5); return; }
   state.ammo--; state.cooldown = 0.11;
   audio.gunshot();
   state.recoil = 1; state.recoilRot += 0.018 * (1 - state.ads * 0.4);
@@ -507,12 +571,12 @@ async function story() {
   setCine(false);
   sergeant.setPose('handsBack');
   sergeant.lookTarget = camera;
-  if (!pointerLocked && !lockFailed) $('paused').classList.remove('hidden');
+  if (!isTouch && !pointerLocked && !lockFailed) $('paused').classList.remove('hidden');
 
   // ---- Gameplay: go to the sergeant
   setObjective('상사님에게 가기');
   state.marker = headPos(sergeant, 0.45);
-  hint('<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 · <kbd>Shift</kbd> 달리기 · 마우스로 둘러보기', 7);
+  hint(isTouch ? '왼쪽 조이스틱으로 이동 (끝까지 밀면 달리기) · 오른쪽 화면을 밀어서 둘러보기' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 · <kbd>Shift</kbd> 달리기 · 마우스로 둘러보기', 7);
   await until(() => Math.hypot(state.pos.x - sergeant.root.position.x, state.pos.z - sergeant.root.position.z) < 2.4);
   state.marker = null; setObjective(null); hideHint();
 
@@ -565,7 +629,7 @@ async function story() {
   state.shooting = true;
   $('ammo').classList.remove('hidden');
   setObjective('과녁 맞히기 (0/3)');
-  hint('<kbd>좌클릭</kbd> 사격 · <kbd>우클릭</kbd> 누르고 있으면 조준 · <kbd>R</kbd> 재장전', 9);
+  hint(isTouch ? '<b>사격</b> 버튼으로 쏘기 · <b>조준</b> 버튼으로 가늠쇠 보기' : '<kbd>좌클릭</kbd> 사격 · <kbd>우클릭</kbd> 누르고 있으면 조준 · <kbd>R</kbd> 재장전', 9);
   await new Promise(r => { state.onRange = r; });
 
   // 7. Ending
@@ -623,7 +687,7 @@ function start() {
   if (state.started) return;
   audio.unlock();
   state.started = true;
-  requestLock();
+  if (isTouch) { goFullscreen(); setupTouch(); } else requestLock();
   $('title').classList.add('hidden');
   $('hud').classList.remove('hidden');
   $('fade').style.transition = 'none'; $('fade').style.opacity = 1;

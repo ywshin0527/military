@@ -19,7 +19,7 @@ function m(geo, mat, cast = true, recv = true) {
   const o = new THREE.Mesh(geo, mat); o.castShadow = cast; o.receiveShadow = recv; return o;
 }
 
-export function buildWorld(scene, renderer) {
+export function buildWorld(scene, renderer, { lite = false } = {}) {
   const world = { colliders: [], targets: [], update: [] };
   const R = rng(99);
 
@@ -46,7 +46,7 @@ export function buildWorld(scene, renderer) {
   const sun = new THREE.DirectionalLight(0xffe2b8, 3.4);
   sun.position.copy(sunDir).multiplyScalar(60);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048);
   const sc = sun.shadow.camera; sc.left = -38; sc.right = 38; sc.top = 38; sc.bottom = -38; sc.near = 1; sc.far = 160;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   sun.target.position.set(0, 0, -4);
@@ -122,7 +122,7 @@ export function buildWorld(scene, renderer) {
   const q2 = q1.clone(); q2.rotateY(Math.PI / 2);
   const q3 = q1.clone(); q3.rotateY(Math.PI / 4);
   const merged = mergeGeos([q1, q2, q3]);
-  const N = 2600;
+  const N = lite ? 1100 : 2600;
   const grass = new THREE.InstancedMesh(merged, gMat, N);
   let gi = 0;
   while (gi < N) {
