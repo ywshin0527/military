@@ -27,6 +27,10 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.02, 4000);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
+// soft fill light that travels with the camera in cutscenes (portrait lighting for faces)
+const faceFill = new THREE.PointLight(0xfff0e0, 0, 5, 1.5);
+faceFill.position.set(-0.8, 0.4, 0.1);
+camera.add(faceFill);
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -41,16 +45,17 @@ scene.children.filter(o => o.constructor.name === 'SkyMesh' || o.isSkyMesh).forE
 
 // ------------------------------------------------------------------ characters
 const sergeant = new Soldier({
-  name: '박태훈', rank: 'msg', skin: 0xe9b998, blush: 0xe58f7c, blushAmt: 0.25, lips: 0xb8665e, hair: 0x15100d,
+  name: '박태훈', rank: 'msg', skin: 0xe9b998, blush: 0xe0907e, blushAmt: 0.15, lips: 0xb87468, hair: 0x15100d,
   iris: '#3a2418', eyeSize: 0.98, jaw: 0.34, browAngle: -0.05, browThick: 1.25, lash: 0.8, stubble: true, build: 1.08, height: 1.02,
 });
 sergeant.root.position.copy(LAYOUT.sergeant);
 sergeant.root.rotation.y = Math.atan2(LAYOUT.spawn.x - LAYOUT.sergeant.x, LAYOUT.spawn.z - LAYOUT.sergeant.z);
 sergeant.setPose('handsBack');
+sergeant.smile = 0.35;
 scene.add(sergeant.root);
 
 const minjun = new Soldier({
-  name: '김민준', rank: 'private', skin: 0xf6d2b8, blush: 0xf4a398, blushAmt: 0.5, lips: 0xd07a74, hair: 0x120d0b,
+  name: '김민준', rank: 'private', skin: 0xf3cdb2, blush: 0xeea395, blushAmt: 0.28, lips: 0xc97f76, hair: 0x120d0b,
   iris: '#47291a', eyeSize: 1.1, jaw: 0.5, browAngle: 0.1, browThick: 0.95, lash: 1.2, build: 0.96, height: 0.99,
 });
 minjun.holdRifle(buildRifle());
@@ -212,6 +217,7 @@ function setCine(on) {
   document.body.classList.toggle('cine', on);
   state.mode = on ? 'cine' : 'play';
   vm.visible = !on;
+  faceFill.intensity = on ? 0.55 : 0;
   minjun.root.visible = on;
   if (on) { adsHeld = false; cam.tween = null; } else { cam.tween = null; }
   $('paused').classList.add('hidden');
