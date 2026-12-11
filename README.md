@@ -42,7 +42,7 @@ Add `?webgl` to the address to force the WebGL2 renderer.
 - `src/face.js`: painted-style face texture (eyes, eyebrows, nose, lips; expression changes redraw it)
 - `src/world.js`: base map (sky, barracks, flagpole, shooting range, pop-up targets)
 - `src/textures.js`: procedural textures (digital camouflage, wood grain, steel, ground, etc.)
-- `src/audio.js`: gunshots and ambient sound synthesized with WebAudio, plus Korean TTS voice lines
+- `src/audio.js`: gunshots and ambient sound synthesized with WebAudio
 - `lib/`: three.js r187 (MIT license, bundled locally)
 
 Every model and texture is generated in code, so the game needs no external asset files.

@@ -1,6 +1,6 @@
-// Synthesised sound effects (WebAudio) + optional Korean TTS voices.
+// Synthesised sound effects (WebAudio).
 export class Audio {
-  constructor() { this.ctx = null; this.voiceOn = true; }
+  constructor() { this.ctx = null; }
   unlock() {
     if (this.ctx) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -88,19 +88,4 @@ export class Audio {
     };
     setTimeout(bird, 1500);
   }
-  speak(text, who) {
-    if (!this.voiceOn || !('speechSynthesis' in window)) return;
-    try {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text.replace(/[()]/g, ''));
-      u.lang = 'ko-KR';
-      const voices = speechSynthesis.getVoices().filter(v => v.lang && v.lang.startsWith('ko'));
-      if (voices.length) u.voice = voices[0];
-      if (who === 'sergeant') { u.pitch = 0.75; u.rate = 1.0; }
-      else if (who === 'player') { u.pitch = 1.1; u.rate = 1.1; }
-      else { u.pitch = 1.0; u.rate = 0.95; }
-      speechSynthesis.speak(u);
-    } catch (e) { /* ignore */ }
-  }
-  stopVoice() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 }

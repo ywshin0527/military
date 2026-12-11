@@ -286,9 +286,21 @@ export class Soldier {
   holdRifle(rifle) {
     this.rifle = rifle;
     rifle.scale.setScalar(1);
-    this.bones.chest.add(rifle);
-    rifle.position.set(0.05, 0.12, 0.24);
-    rifle.rotation.set(-0.5, 0.35, 1.05);
+    // slung carry: rifle hangs diagonally across the back, muzzle up over the left shoulder
+    const holder = new THREE.Group();
+    holder.position.set(0, 0.12, -0.17 * this.p.build);
+    holder.rotation.z = -0.42;
+    this.bones.chest.add(holder);
+    // barrel (-z) -> up, right side (+x) -> away from the back (-z), top (+y) -> sideways
+    rifle.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -1, 0)));
+    rifle.position.set(0, -0.02, 0);
+    holder.add(rifle);
+    // sling strap across the chest (right hip -> left shoulder, where the muzzle rests)
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0x2c3022, roughness: 0.9 });
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.62, 0.008), strapMat);
+    strap.position.set(-0.005, 0.25, 0.118 * this.p.build); strap.rotation.z = -0.62; strap.rotation.x = -0.05;
+    strap.castShadow = true; this.bones.chest.add(strap);
   }
 
   setPose(name) { this.pose = name; }

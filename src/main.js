@@ -67,7 +67,7 @@ const minjun = new Soldier({
   iris: '#47291a', eyeSize: 1.1, jaw: 0.5, browAngle: 0.1, browThick: 0.95, lash: 1.2, build: 0.96, height: 0.99,
 });
 minjun.holdRifle(buildRifle());
-minjun.setPose('rifle');
+minjun.setPose('idle');
 minjun.root.visible = false;
 scene.add(minjun.root);
 
@@ -237,7 +237,6 @@ function fade(to, dur = 1) {
 async function caption(text, hold = 2.8) {
   const c = $('caption'); c.textContent = text; c.classList.remove('hidden', 'out');
   void c.offsetWidth; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = '';
-  audio.speak(text, 'narr');
   await wait(hold);
   c.classList.add('out'); await wait(0.8); c.classList.add('hidden');
 }
@@ -252,7 +251,6 @@ function say(who, text, { speaker = null, smile = 0 } = {}) {
   if (!who || who === 'narr') { box.classList.add('narr'); nm.className = 'name narr'; }
   tx.textContent = '';
   if (speaker) speaker.smile = smile;
-  audio.speak(text, who);
   return new Promise(res => {
     dlg = { text, i: 0, t: 0, speaker, done: false, res };
   });
@@ -472,7 +470,7 @@ async function story() {
   sergeant.lookTarget = camera;
   minjun.root.position.set(0, 0, S.barracksZ - 0.4);
   minjun.root.rotation.y = Math.PI;
-  minjun.setPose('rifle');
+  minjun.setPose('idle');
 
   // 1. Morning — flag & sky
   shot({ from: [-2.6, 1.3, 1.5], to: [-3.6, 2.4, 1.2], lookFrom: [-7.2, 9.6, 6], lookTo: [-7.4, 8.4, 6.2], dur: 7.5, fov: 55 });
@@ -525,7 +523,7 @@ async function story() {
   minjun.root.position.copy(sp).addScaledVector(dirTo, 1.45);
   faceToward(minjun, sp); faceToward(sergeant, minjun.root.position);
   minjun.lookTarget = headPos(sergeant); sergeant.lookTarget = minjun.bones.head;
-  minjun.setPose('rifle');
+  minjun.setPose('idle');
   // side two-shot for the salute
   const mid = sp.clone().lerp(minjun.root.position, 0.5);
   const side = new THREE.Vector3(dirTo.z, 0, -dirTo.x);
@@ -624,7 +622,6 @@ $('startBtn').addEventListener('click', start);
 function start() {
   if (state.started) return;
   audio.unlock();
-  audio.voiceOn = $('voiceOpt').checked;
   state.started = true;
   requestLock();
   $('title').classList.add('hidden');
