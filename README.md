@@ -1,4 +1,4 @@
-# 계급장 — 이등병 김민준의 진급기
+# 충성! — 이등병 김민준의 진급기
 
 A first-person 3D military game that runs in the browser (three.js **WebGPU** renderer; it falls back to WebGL2 automatically in browsers without WebGPU support).
 
@@ -39,6 +39,8 @@ Add `?webgl` to the address to force the WebGL2 renderer.
 10. Cutscene: another boar rams the master sergeant ("악!" / "괜찮으십니까?!"), then "두두두두두!"
 11. **Gameplay**: take down the rest of the herd (3 boars).
 12. Cutscene: "잘했다, 김민준. 오늘부터 너는 상병이다." → promoted to 상병 (corporal). "충성!" → TO BE CONTINUED
+
+Progress is saved at each gameplay checkpoint (walk to the sergeant, firing range, night, boar herd) in the browser; the title screen then shows a **이어하기 (Continue)** button.
 
 Debug: add `?night` to the URL to jump straight to the night mission.
 

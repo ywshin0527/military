@@ -20,6 +20,7 @@ export class FacePainter {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 8;
     this.key = '';
+    this.E = 1.28 * (p.eyeSize || 1); // eye scale: a touch larger than life reads friendlier
     // skin base (with subtle freckle-free noise) is painted once and reused
     this.base = document.createElement('canvas');
     this.base.width = this.base.height = SIZE;
@@ -61,21 +62,22 @@ export class FacePainter {
     g.putImageData(img, 0, 0);
     const shade = mix(p.skin, 0x7a4a3a, 0.55), warm = p.blush, light = mix(p.skin, 0xffffff, 0.5);
     for (const s of [-1, 1]) {
-      this._blob(g, s * 0.046, -0.03, 0.026, 0.017, warm, 0.28 * (p.blushAmt / 0.3));   // cheeks
-      this._blob(g, s * 0.068, 0.02, 0.018, 0.03, shade, 0.22);                          // temples
-      this._blob(g, s * 0.052, -0.052, 0.02, 0.012, shade, 0.14);                        // under cheekbone
-      this._blob(g, s * 0.031, 0.006, 0.02, 0.013, mix(shade, 0x8a6a70, 0.3), 0.2);       // eye socket
+      this._blob(g, s * 0.044, -0.03, 0.02, 0.012, warm, 0.13 * (p.blushAmt / 0.3));   // cheeks
+      this._blob(g, s * 0.066, 0.02, 0.016, 0.03, shade, 0.12);                          // temples
+      this._blob(g, s * 0.05, -0.055, 0.018, 0.012, shade, 0.08);                        // under cheekbone
+      this._blob(g, s * 0.031, 0.008, 0.019, 0.012, mix(shade, 0x8a6a70, 0.3), 0.1);       // eye socket
       this._blob(g, s * 0.0135, -0.02, 0.005, 0.016, shade, 0.2);                        // sides of nose
-      this._blob(g, s * 0.0078, -0.0385, 0.0024, 0.0015, 0x4a2820, 0.5);                // nostrils
+      this._blob(g, s * 0.0072, -0.037, 0.002, 0.0013, 0x4a2820, 0.38);                // nostrils
       this._blob(g, s * 0.031, -0.011, 0.014, 0.005, light, 0.12);                       // under-eye light
     }
     this._blob(g, 0, -0.012, 0.004, 0.02, light, 0.32);     // nose bridge highlight
     this._blob(g, 0, -0.033, 0.0055, 0.0045, warm, 0.25);    // nose tip warmth
     this._blob(g, 0.002, -0.031, 0.0025, 0.002, 0xffffff, 0.35); // nose tip highlight
-    this._blob(g, 0, -0.0445, 0.011, 0.004, shade, 0.3);     // shadow under the nose
+    this._blob(g, 0, -0.0425, 0.007, 0.0025, shade, 0.16);     // shadow under the nose
     this._blob(g, 0, -0.07, 0.012, 0.0035, shade, 0.28);     // under lower lip
     this._blob(g, 0, 0.05, 0.04, 0.02, light, 0.12);         // forehead
-    this._blob(g, 0, -0.088, 0.02, 0.01, light, 0.12);       // chin
+    this._blob(g, 0, -0.086, 0.016, 0.009, light, 0.16);       // chin
+    this._blob(g, 0, -0.106, 0.05, 0.01, shade, 0.22);       // under the jaw line
     if (p.stubble) {
       g.save(); g.globalAlpha = 0.08; g.fillStyle = '#3b332e';
       for (let i = 0; i < 2600; i++) {
@@ -88,16 +90,22 @@ export class FacePainter {
     }
     // eyebrows: many fine hair strokes along a tapered curve
     for (const s of [-1, 1]) {
-      const pts = t => { const x = s * (0.012 + t * 0.039); const y = 0.0245 + Math.sin(Math.min(1, t * 1.25) * Math.PI) * 0.0055 + p.browAngle * 0.01 * (t - 0.5) - t * 0.002; return [x, y]; };
+      const pts = t => { const x = s * (0.012 + t * 0.039); const y = 0.0225 + Math.sin(Math.min(1, t * 1.25) * Math.PI) * 0.0045 + p.browAngle * 0.01 * (t - 0.5) - t * 0.002; return [x, y]; };
       g.save(); g.lineCap = 'round';
-      for (let i = 0; i < 700; i++) {
+      // solid tapered base so the brow reads clearly at a distance
+      g.fillStyle = rgba(p.hair, 0.55);
+      g.beginPath();
+      for (let k = 0; k <= 20; k++) { const t = k / 20; const [x, y] = pts(t); const th = (1 - t * 0.7) * 0.0021 * p.browThick; k ? g.lineTo(this.X(x), this.Y(y + th)) : g.moveTo(this.X(x), this.Y(y + th)); }
+      for (let k = 20; k >= 0; k--) { const t = k / 20; const [x, y] = pts(t); const th = (1 - t * 0.7) * 0.0021 * p.browThick; g.lineTo(this.X(x), this.Y(y - th * 0.8)); }
+      g.closePath(); g.fill();
+      for (let i = 0; i < 900; i++) {
         const t = Math.random();
         const [x, y] = pts(t);
         const thick = (1 - t * 0.75) * 0.0019 * p.browThick;
         const oy = (Math.random() - 0.5) * thick * 2;
         const len = 0.0035 + Math.random() * 0.002;
         const ang = s > 0 ? -0.35 + t * 0.6 : Math.PI + 0.35 - t * 0.6;
-        g.strokeStyle = rgba(p.hair, 0.12 + Math.random() * 0.22);
+        g.strokeStyle = rgba(p.hair, 0.25 + Math.random() * 0.35);
         g.lineWidth = 0.8 + Math.random() * 0.8;
         g.beginPath();
         g.moveTo(this.X(x), this.Y(y + oy));
@@ -110,13 +118,13 @@ export class FacePainter {
 
   // almond eye outline
   _eyePath(g, s, open) {
-    const cx = s * 0.0305, cy = 0.0045;
-    const inner = [cx - s * 0.0128, cy - 0.0008], outer = [cx + s * 0.0138, cy + 0.0018];
-    const up = 0.0082 * open, lo = 0.0052 * Math.max(open, 0.25);
+    const E = this.E, cx = s * 0.031, cy = 0.003;
+    const inner = [cx - s * 0.0128 * E, cy - 0.0008], outer = [cx + s * 0.0138 * E, cy + 0.0018 * E];
+    const up = 0.0088 * E * open, lo = 0.006 * E * Math.max(open, 0.25);
     g.beginPath();
     g.moveTo(this.X(inner[0]), this.Y(inner[1]));
-    g.bezierCurveTo(this.X(cx - s * 0.007), this.Y(cy + up), this.X(cx + s * 0.006), this.Y(cy + up * 1.08), this.X(outer[0]), this.Y(outer[1]));
-    g.bezierCurveTo(this.X(cx + s * 0.007), this.Y(cy - lo), this.X(cx - s * 0.006), this.Y(cy - lo), this.X(inner[0]), this.Y(inner[1]));
+    g.bezierCurveTo(this.X(cx - s * 0.007 * E), this.Y(cy + up), this.X(cx + s * 0.006 * E), this.Y(cy + up * 1.08), this.X(outer[0]), this.Y(outer[1]));
+    g.bezierCurveTo(this.X(cx + s * 0.007 * E), this.Y(cy - lo), this.X(cx - s * 0.006 * E), this.Y(cy - lo), this.X(inner[0]), this.Y(inner[1]));
     g.closePath();
     return { cx, cy, inner, outer, up, lo };
   }
@@ -126,8 +134,8 @@ export class FacePainter {
     const lineC = mix(p.hair, 0x000000, 0.4);
     if (open < 0.2) {
       // closed: soft lash arc
-      const cx = s * 0.0305, cy = 0.003;
-      g.save(); g.strokeStyle = hex(lineC); g.lineWidth = this.S(0.0011); g.lineCap = 'round';
+      const cx = s * 0.031, cy = 0.002;
+      g.save(); g.strokeStyle = hex(lineC); g.lineWidth = this.S(0.0013); g.lineCap = 'round';
       g.beginPath(); g.moveTo(this.X(cx - s * 0.012), this.Y(cy + 0.0005));
       g.quadraticCurveTo(this.X(cx), this.Y(cy - 0.0035), this.X(cx + s * 0.0128), this.Y(cy + 0.0012)); g.stroke();
       g.strokeStyle = rgba(0x6b4636, 0.35); g.lineWidth = this.S(0.0005);
@@ -138,9 +146,9 @@ export class FacePainter {
     const e = this._eyePath(g, s, open);
     // sclera
     g.save(); g.clip();
-    g.fillStyle = '#f1ebe6'; g.fillRect(0, 0, SIZE, SIZE);
+    g.fillStyle = '#f6f2ee'; g.fillRect(0, 0, SIZE, SIZE);
     // iris
-    const ix = this.X(e.cx + s * 0.0006), iy = this.Y(e.cy + 0.0006), ir = this.S(0.0064);
+    const ix = this.X(e.cx + s * 0.0006), iy = this.Y(e.cy + 0.0008), ir = this.S(0.0071 * this.E);
     let grd = g.createRadialGradient(ix, iy, ir * 0.2, ix, iy, ir);
     const irisC = new THREE.Color(p.iris);
     grd.addColorStop(0, hex(irisC.clone().multiplyScalar(0.55))); grd.addColorStop(0.55, hex(irisC)); grd.addColorStop(0.85, hex(irisC.clone().multiplyScalar(0.75))); grd.addColorStop(1, '#1a110c');
@@ -153,17 +161,17 @@ export class FacePainter {
     g.fillStyle = '#0b0706'; g.beginPath(); g.arc(ix, iy, ir * 0.42, 0, Math.PI * 2); g.fill();
     // shadow cast by the upper lid
     grd = g.createLinearGradient(0, this.Y(e.cy + e.up), 0, this.Y(e.cy - 0.001));
-    grd.addColorStop(0, 'rgba(60,35,30,0.55)'); grd.addColorStop(1, 'rgba(60,35,30,0)');
+    grd.addColorStop(0, 'rgba(60,35,30,0.4)'); grd.addColorStop(1, 'rgba(60,35,30,0)');
     g.fillStyle = grd; g.fillRect(0, 0, SIZE, SIZE);
     // catch-lights
-    g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.arc(ix + ir * 0.35, iy - ir * 0.35, ir * 0.24, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.98)'; g.beginPath(); g.arc(ix + ir * 0.38, iy - ir * 0.38, ir * 0.3, 0, Math.PI * 2); g.fill();
     g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(ix - ir * 0.3, iy + ir * 0.42, ir * 0.1, 0, Math.PI * 2); g.fill();
     g.restore();
     // upper lash line (thicker toward the outer corner)
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
     g.strokeStyle = hex(lineC);
     for (let i = 0; i < 3; i++) {
-      g.lineWidth = this.S(0.0007 + i * 0.00035);
+      g.lineWidth = this.S(0.0009 + i * 0.00045);
       g.beginPath();
       const t0 = 0.15 + i * 0.25;
       g.moveTo(this.X(e.inner[0] + s * 0.024 * t0 * 0.9), this.Y(e.cy + e.up * 0.75 * Math.sin(Math.PI * t0)));
@@ -188,7 +196,7 @@ export class FacePainter {
   _mouth(g, open, smile) {
     const p = this.p;
     const lip = new THREE.Color(p.lips), lipDark = lip.clone().multiplyScalar(0.62), lipLight = lip.clone().lerp(new THREE.Color(0xffffff), 0.25);
-    const cy = -0.0535, w = 0.0158, up = smile * 0.0022;
+    const cy = -0.0525, w = 0.0168, up = smile * 0.0026;
     const gap = [0, 0.0022, 0.0045][open];
     const X = this.X.bind(this), Y = this.Y.bind(this);
     // upper lip

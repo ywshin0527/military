@@ -43,11 +43,11 @@ function headGeometry(p) {
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    let x = v.x * 0.79, y = v.y * 1.1, z = v.z * 0.96;
+    let x = v.x * 0.745, y = v.y * 1.1, z = v.z * 0.96;
     if (y < 0) y *= 0.9; // shorter, softer lower face
     // jaw: soft U-shaped narrowing towards the chin
     const t = THREE.MathUtils.clamp((-0.015 - y) / 0.1, 0, 1);
-    x *= 1 - p.jaw * 0.6 * Math.pow(t, 2.4);
+    x *= 1 - p.jaw * 0.85 * Math.pow(t, 1.7);
     if (z < 0) z *= 1 - 0.55 * t; else z *= 1 - 0.1 * t;
     // flatter face plane, fuller cranium at the back
     if (z > 0.068) z = 0.068 + (z - 0.068) * 0.55;
@@ -66,16 +66,16 @@ function headGeometry(p) {
     d += 0.0035 * G2(ax - 0.0105, 0.004) * G2(y + 0.038, 0.004);
     // philtrum / lips area & chin
     d += 0.0035 * G2(x, 0.017) * G2(y + 0.056, 0.011);
-    d += 0.0055 * G2(x, 0.022) * G2(y + 0.085, 0.012);
+    d += 0.007 * G2(x, 0.02) * G2(y + 0.088, 0.011);
     // upper-lid fold & under-eye fullness
     // philtrum dip
     d -= 0.0012 * G2(x, 0.0035) * G2(y + 0.046, 0.004);
     // groove under the lower lip
     d -= 0.0022 * G2(x, 0.014) * G2(y + 0.071, 0.0035);
     // cheekbones
-    d += 0.005 * G2(ax - 0.045, 0.013) * G2(y + 0.018, 0.012);
+    d += 0.0025 * G2(ax - 0.043, 0.012) * G2(y + 0.012, 0.011);
     z += d * front;
-    x += Math.sign(x) * 0.003 * G2(ax - 0.05, 0.01) * G2(y + 0.02, 0.012) * front;
+    x += Math.sign(x) * 0.001 * G2(ax - 0.05, 0.01) * G2(y + 0.02, 0.012) * front;
     pos.setXYZ(i, x, y, z);
     // colour
     const c = base.clone();
@@ -108,26 +108,51 @@ function headGeometry(p) {
   return g;
 }
 
+// buzz-cut hair: dense short strands, fading out toward the hairline so it blends into the skin
+function buzzTexture(hair, skin) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  const h = new THREE.Color(hair), k = new THREE.Color(skin);
+  const base = h.clone().lerp(k, 0.22);
+  g.fillStyle = '#' + base.getHexString(); g.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.random() * 256, y = Math.random() * 128;
+    g.fillStyle = `rgba(${h.r * 255 | 0},${h.g * 255 | 0},${h.b * 255 | 0},${0.35 + Math.random() * 0.5})`;
+    g.fillRect(x, y, 1, 1.5 + Math.random());
+  }
+  // soft hairline at the bottom edge of the shell (v → 0 near the rim)
+  const img = g.getImageData(0, 0, 256, 128);
+  for (let y = 0; y < 128; y++) {
+    const a = Math.min(1, Math.max(0, (y < 128 ? (128 - y) : 0) / 128));
+    const edge = THREE.MathUtils.smoothstep(1 - y / 128, 0.0, 0.18);
+    for (let x = 0; x < 256; x++) { const i = (y * 256 + x) * 4; img.data[i + 3] = 255 * edge * (0.85 + Math.random() * 0.15); }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function buildHead(p) {
   const head = new THREE.Group();
   const painter = new FacePainter(p);
-  const skinMat = new THREE.MeshPhysicalMaterial({ map: painter.texture, roughness: 0.55, sheen: 0.25, sheenRoughness: 0.7, sheenColor: new THREE.Color(0xffd6c8) });
+  const skinMat = new THREE.MeshPhysicalMaterial({ map: painter.texture, roughness: 0.66, sheen: 0.25, sheenRoughness: 0.7, sheenColor: new THREE.Color(0xffd6c8) });
   const plain = skinMaterial(p.skin);
   const skull = mesh(headGeometry(p), skinMat);
   head.add(skull);
   // ears
   for (const s of [-1, 1]) {
     const eg = new THREE.SphereGeometry(0.024, 20, 14); eg.scale(0.32, 1, 0.62);
-    const ear = mesh(eg, plain); ear.position.set(s * 0.073, -0.006, -0.01); ear.rotation.y = s * 0.35; head.add(ear);
+    const ear = mesh(eg, plain); ear.position.set(s * 0.069, -0.006, -0.01); ear.rotation.y = s * 0.35; head.add(ear);
     const inn = mesh(new THREE.SphereGeometry(0.012, 10, 8), new THREE.MeshStandardMaterial({ color: new THREE.Color(p.skin).multiplyScalar(0.72), roughness: 0.7 }), false);
-    inn.scale.set(0.3, 1, 0.6); inn.position.set(s * 0.078, -0.006, -0.006); inn.rotation.y = s * 0.35; head.add(inn);
+    inn.scale.set(0.3, 1, 0.6); inn.position.set(s * 0.074, -0.006, -0.006); inn.rotation.y = s * 0.35; head.add(inn);
   }
   // hair: very short military cut
-  const hairMat = new THREE.MeshStandardMaterial({ color: p.hair, roughness: 0.8 });
-  const hg = new THREE.SphereGeometry(0.1, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.56);
-  hg.scale(0.835, 1.15, 1.05);
-  const hair = mesh(hg, hairMat); hair.position.set(0, 0.004, -0.006); hair.rotation.x = -0.55; head.add(hair);
-  for (const s of [-1, 1]) { const sb = mesh(new THREE.BoxGeometry(0.004, 0.026, 0.011), hairMat, false); sb.position.set(s * 0.074, 0.015, 0.018); sb.rotation.y = s * 0.2; head.add(sb); }
+  const hairMat = new THREE.MeshStandardMaterial({ map: buzzTexture(p.hair, p.skin), color: 0xffffff, roughness: 0.85, transparent: true, alphaTest: 0.02 });
+  const hg = new THREE.SphereGeometry(0.1, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.6);
+  hg.scale(0.79, 1.12, 1.03);
+  const hair = mesh(hg, hairMat); hair.position.set(0, 0.008, -0.01); hair.rotation.x = -0.72; head.add(hair);
+  const sideMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(p.hair).lerp(new THREE.Color(p.skin), 0.35), roughness: 0.9 });
+  for (const s of [-1, 1]) { const sb = mesh(new THREE.BoxGeometry(0.003, 0.02, 0.009), sideMat, false); sb.position.set(s * 0.069, 0.017, 0.02); sb.rotation.y = s * 0.2; head.add(sb); }
   head.userData = { painter };
   return head;
 }
@@ -226,8 +251,8 @@ export class Soldier {
     }
     // neck & head
     const neck = B.neck = new THREE.Group(); neck.position.set(0, 0.52, 0.0); chest.add(neck);
-    const neckM = mesh(new THREE.CylinderGeometry(0.056, 0.062, 0.11, 20), skin); neckM.position.y = 0.04; neck.add(neckM);
-    const tshirt = mesh(new THREE.CylinderGeometry(0.056, 0.06, 0.04, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x2f3328, roughness: 0.95, side: THREE.DoubleSide })); tshirt.position.y = 0.01; neck.add(tshirt);
+    const neckM = mesh(new THREE.CylinderGeometry(0.046, 0.054, 0.11, 20), skin); neckM.position.y = 0.04; neck.add(neckM);
+    const tshirt = mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.04, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x2f3328, roughness: 0.95, side: THREE.DoubleSide })); tshirt.position.y = 0.01; neck.add(tshirt);
     const headBone = B.head = new THREE.Group(); headBone.position.set(0, 0.145, 0.014); neck.add(headBone);
     const head = this.head = buildHead(p); headBone.add(head);
     const cap = this.cap = buildCap(p.rank); cap.position.set(0, 0.08, -0.008); cap.rotation.x = -0.1; headBone.add(cap);

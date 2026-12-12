@@ -676,16 +676,16 @@ async function wakeUp() {
   world.sun.intensity = sun0; world.hemi.intensity = hemi0; scene.environmentIntensity = env0;
   minjun.setGear(true); minjun.root.rotation.set(0, Math.PI, 0); minjun.lookTarget = null;
 }
-async function story() {
+async function story(from = null) {
   const S = LAYOUT;
   setCine(true);
   sergeant.lookTarget = camera;
   minjun.root.position.set(0, 0, S.barracksZ - 0.4);
   minjun.root.rotation.y = Math.PI;
   minjun.setPose('idle');
-  if (/[?&]night\b/.test(location.search)) { // debug: jump to the night mission
-    promote('pfc'); await nightMission(); await fade(1, 1.6); state.mode = 'end'; return;
-  }
+  if (/[?&]night\b/.test(location.search)) from = 'night'; // debug: jump to the night mission
+  if (from === 'night' || from === 'boar2') { promote('pfc'); await nightMission(from); await showEnd(); return; }
+  if (!from) {
   await wakeUp();
   minjun.root.position.set(0, 0, S.barracksZ - 0.4);
 
@@ -723,8 +723,18 @@ async function story() {
   sergeant.setPose('handsBack');
   sergeant.lookTarget = camera;
   if (!isTouch && !pointerLocked && !lockFailed) $('paused').classList.remove('hidden');
-
+  } else if (from === 'walk') {
+    // continue: standing outside the barracks, the sergeant has just called
+    state.pos.set(0, 0, 11);
+    const toSgt = sergeant.root.position.clone().sub(state.pos);
+    state.yaw = Math.atan2(-toSgt.x, -toSgt.z); state.pitch = -0.02;
+    camera.position.copy(eyeFromState()); camera.lookAt(fpLookPoint()); camera.fov = 70; camera.updateProjectionMatrix();
+    setCine(false); sergeant.setPose('handsBack'); sergeant.lookTarget = camera;
+    await fade(0, 1.0);
+  }
+  if (from !== 'range') {
   // ---- Gameplay: go to the sergeant
+  saveCheckpoint('walk');
   setObjective('상사님에게 가기');
   state.marker = headPos(sergeant, 0.45);
   hint(isTouch ? '왼쪽 조이스틱으로 이동 (끝까지 밀면 달리기) · 오른쪽 화면을 밀어서 둘러보기' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 · <kbd>Shift</kbd> 달리기 · 마우스로 둘러보기', 7);
@@ -775,8 +785,21 @@ async function story() {
   camera.position.copy(eyeFromState()); camera.lookAt(fpLookPoint()); camera.fov = 70; camera.updateProjectionMatrix();
   setCine(false);
   await fade(0, 0.7);
+  } else {
+    // continue: at the firing point, first targets up
+    const tgtCenter = new THREE.Vector3(0.3, 1.0, -25);
+    state.pos.copy(S.firingPoint); state.yaw = 0; state.pitch = -0.03; state.vel.set(0, 0, 0);
+    sergeant.root.position.set(2.6, 0, -7.4);
+    faceToward(sergeant, new THREE.Vector3(1.2, 0, -25));
+    sergeant.setPose('handsBack'); sergeant.lookTarget = tgtCenter;
+    for (const tg of world.targets.slice(0, 5)) { tg.up = true; tg.targetAngle = 0; }
+    camera.position.copy(eyeFromState()); camera.lookAt(fpLookPoint()); camera.fov = 70; camera.updateProjectionMatrix();
+    setCine(false);
+    await fade(0, 0.8);
+  }
 
   // ---- Gameplay: shoot
+  saveCheckpoint('range');
   state.shooting = true;
   $('ammo').classList.remove('hidden');
   setObjective(`과녁 맞히기 (0/${world.targets.length})`);
@@ -804,14 +827,23 @@ async function story() {
   await fade(1, 1.4);
 
   await nightMission();
-
+  await showEnd();
+}
+async function showEnd() {
   await fade(1, 1.6);
   state.mode = 'end';
   const end = document.createElement('div'); end.id = 'endcard';
-  end.innerHTML = '<div><h2>TO BE CONTINUED</h2><p>다음 이야기는 곧…</p></div>';
+  end.innerHTML = '<div><h2>TO BE CONTINUED</h2><p>다음 이야기는 곧…</p><button id="toTitle">처음 화면으로</button></div>';
   document.body.appendChild(end);
   document.exitPointerLock?.();
+  $('toTitle').addEventListener('click', () => location.reload());
 }
+
+// ------------------------------------------------------------------ save / continue
+const SAVE_KEY = 'chungseong.save';
+const CHAPTERS = { walk: '상사님에게 가기', range: '사격장 과녁', night: '밤 · 총소리', boar2: '밤 · 멧돼지 떼' };
+function saveCheckpoint(ch) { try { localStorage.setItem(SAVE_KEY, ch); } catch (e) { /* private mode */ } }
+function loadCheckpoint() { try { const c = localStorage.getItem(SAVE_KEY); return CHAPTERS[c] ? c : null; } catch (e) { return null; } }
 
 // ------------------------------------------------------------------ ranks
 const RANKS = { private: ['이등병', 1], pfc: ['일등병', 2], cpl: ['상병', 3] };
@@ -873,7 +905,8 @@ async function playerDown() {
 }
 
 // 8. Night: free time, gunfire, wild boars
-async function nightMission() {
+async function nightMission(from = null) {
+  saveCheckpoint(from === 'boar2' ? 'boar2' : 'night');
   world.setNight(true); state.night = true; flashlight.intensity = 20;
   extras.forEach(e => { e.root.visible = false; });
   const SG = new THREE.Vector3(5, 0, -4.5);
@@ -884,6 +917,18 @@ async function nightMission() {
   sgtRifle.visible = true; sergeant.setPose('rifle');
   state.pos.set(0, 0, 10.2); state.yaw = 0; state.pitch = -0.02; state.vel.set(0, 0, 0);
   state.ammo = 30; state.reserve = 150; state.hp = 100;
+  const b1 = boars[0], b2 = boars[1];
+  let toS = new THREE.Vector3(1, 0, -1).normalize(), side = new THREE.Vector3(toS.z, 0, -toS.x);
+  if (from === 'boar2') {
+    // continue: the sergeant is already hurt, the first boar is down
+    sergeantHurt(); faceToward(minjun, SG);
+    b2.spawn(SG.x + 12, SG.z - 4, SG);
+    setCine(true);
+    shot({ from: SG.clone().add(new THREE.Vector3(-1.2, 0.9, 1.6)), lookFrom: SG.clone().add(new THREE.Vector3(4, 0.6, -1)), dur: 1.6, fov: 40 });
+    await fade(0, 0.8);
+    sergeantBurst(7);
+    await caption('두두두두두!', 1.6);
+  } else {
   await caption('자유시간이다.', 2.2);
   await caption('밖은 어둡다.', 2.2);
   camera.position.copy(eyeFromState()); camera.lookAt(fpLookPoint()); camera.fov = 70; camera.updateProjectionMatrix();
@@ -902,7 +947,7 @@ async function nightMission() {
   // cutscene: growl in the dark
   setCine(true);
   minjun.root.position.set(state.pos.x, 0, state.pos.z); faceToward(minjun, SG); minjun.lookTarget = headPos(sergeant); minjun.setPose('idle');
-  const b1 = boars[0]; b1.spawn(13, -6, SG); b1.state = 'idle';
+  b1.spawn(13, -6, SG); b1.state = 'idle';
   shot({ from: SG.clone().add(new THREE.Vector3(-2.6, 1.75, 1.3)), to: SG.clone().add(new THREE.Vector3(-2.2, 1.7, 1.0)), lookFrom: SG.clone().add(new THREE.Vector3(3, 1.2, 0)), lookTo: SG.clone().add(new THREE.Vector3(4, 1.0, -0.8)), dur: 3.2, fov: 42 });
   await wait(0.5);
   sergeantBurst(6);
@@ -934,7 +979,7 @@ async function nightMission() {
   setCine(true);
   b1.root.visible = false; minjun.root.visible = false; // clear the shot (fallen boar, Minjun next to the camera)
   minjun.root.position.set(state.pos.x, 0, state.pos.z); faceToward(minjun, SG);
-  const b2 = boars[1]; b2.spawn(SG.x + 10, SG.z - 7, SG);
+  b2.spawn(SG.x + 10, SG.z - 7, SG);
   let rammed = false;
   b2.charge(sergeant.root.position, () => { rammed = true; audio.impact(); sergeantHurt(); });
   const mid = SG.clone().add(new THREE.Vector3(3, 0, -2.5));
@@ -945,9 +990,9 @@ async function nightMission() {
   b2.state = 'recover'; b2.recoverT = 2.5;
   await say('sergeant', '악!', { speaker: sergeant, smile: 0 });
   // Minjun rushes to him
-  const toS = SG.clone().sub(minjun.root.position).setY(0).normalize();
+  toS = SG.clone().sub(minjun.root.position).setY(0).normalize();
   minjun.root.position.copy(SG).addScaledVector(toS, -1.3); faceToward(minjun, SG); minjun.root.visible = true;
-  const side = new THREE.Vector3(toS.z, 0, -toS.x); minjun.lookTarget = headPos(sergeant);
+  side = new THREE.Vector3(toS.z, 0, -toS.x); minjun.lookTarget = headPos(sergeant);
   sergeant.lookTarget = minjun.bones.head;
   shot({ from: frontCam(minjun, 1.5, 0.45, -0.1), to: frontCam(minjun, 1.15, 0.3, -0.12), lookFrom: headPos(minjun, -0.15), lookTo: headPos(minjun, -0.1), dur: 2.4, fov: 36 });
   await say('player', '괜찮으십니까?!', { speaker: minjun, smile: 0 });
@@ -958,7 +1003,10 @@ async function nightMission() {
   caption('두두두두두!', 1.6);
   await wait(1.6);
 
+  }
   // gameplay: the rest of the herd
+  saveCheckpoint('boar2');
+  $('ammo').classList.remove('hidden'); $('hp').classList.remove('hidden');
   state.pos.copy(SG).addScaledVector(toS, -2.4); state.vel.set(0, 0, 0);
   { const to = b2.root.position.clone().sub(state.pos); state.yaw = Math.atan2(-to.x, -to.z); state.pitch = -0.05; }
   camera.position.copy(eyeFromState()); camera.lookAt(fpLookPoint());
@@ -1030,8 +1078,17 @@ renderer.setAnimationLoop(() => { titleFrame(); frame(); });
 // prime shaders, then enable start
 await renderer.compileAsync?.(scene, camera).catch?.(() => {});
 $('startBtn').disabled = false; $('startBtn').textContent = '시작하기';
-$('startBtn').addEventListener('click', start);
-function start() {
+$('startBtn').addEventListener('click', () => start());
+{
+  const saved = loadCheckpoint();
+  if (saved) {
+    const c = $('continueBtn');
+    c.innerHTML = `이어하기<small>${CHAPTERS[saved]}</small>`; c.classList.remove('hidden'); c.disabled = false;
+    c.addEventListener('click', () => start(saved));
+    $('startBtn').textContent = '처음부터';
+  }
+}
+function start(from = null) {
   if (state.started) return;
   audio.unlock();
   state.started = true;
@@ -1039,7 +1096,7 @@ function start() {
   $('title').classList.add('hidden');
   $('hud').classList.remove('hidden');
   $('fade').style.transition = 'none'; $('fade').style.opacity = 1;
-  story();
+  story(typeof from === 'string' ? from : null);
 }
 $('fade').style.opacity = 0;
 
