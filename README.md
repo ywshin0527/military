@@ -1,4 +1,4 @@
-# 충성! — 이등병 김민준의 진급기
+# Military Upgrade (밀리터리 업그레이드) — 이등병 김민준의 진급기
 
 A first-person 3D military game that runs in the browser (three.js **WebGPU** renderer; it falls back to WebGL2 automatically in browsers without WebGPU support).
 
