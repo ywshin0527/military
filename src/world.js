@@ -52,12 +52,33 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   sky.rayleigh.value = 1.4;
   sky.mieCoefficient.value = 0.006;
   sky.mieDirectionalG.value = 0.86;
-  sky.cloudCoverage.value = 0.32;
-  sky.cloudDensity.value = 0.45;
+  // procedural shader clouds shimmer on many GPUs (huge noise coordinates lose precision): use painted cloud sprites instead
+  sky.cloudCoverage.value = 0;
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 16), THREE.MathUtils.degToRad(80));
   sky.sunPosition.value.copy(sunDir);
   scene.add(sky);
   world.sky = sky;
+  // soft static clouds (canvas puffs) high above the hills
+  const cloudTex = (() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 192; const g = c.getContext('2d');
+    const r = rng(7);
+    for (let i = 0; i < 26; i++) {
+      const x = 70 + r() * 372, y = 96 + (r() - 0.5) * 50 * (1 - Math.abs(x - 256) / 256), rad = 28 + r() * 46;
+      const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+      gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.6, 'rgba(250,250,252,0.25)'); gr.addColorStop(1, 'rgba(245,247,250,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const clouds = new THREE.Group(); scene.add(clouds); world.clouds = clouds;
+  { const r = rng(31);
+    for (let i = 0; i < 14; i++) {
+      const a = r() * Math.PI * 2, d = 520 + r() * 300, h = 120 + r() * 160, w = 150 + r() * 170;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, fog: false, depthWrite: false, transparent: true, opacity: 0.75 + r() * 0.25 }));
+      sp.position.set(Math.cos(a) * d, h, Math.sin(a) * d); sp.scale.set(w, w * 0.36, 1); sp.material.rotation = (r() - 0.5) * 0.1;
+      sp.raycast = () => {}; clouds.add(sp);
+    }
+  }
   world.sunDir = sunDir;
 
   scene.environment = envTexture();
@@ -322,7 +343,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   const day = { bg: scene.background, fogC: scene.fog.color.clone(), fogN: scene.fog.near, fogF: scene.fog.far,
     sunC: sun.color.clone(), sunI: sun.intensity, sunP: sun.position.clone(), hemiI: hemi.intensity, hemiC: hemi.color.clone(), hemiG: hemi.groundColor.clone(), env: scene.environmentIntensity };
   world.setNight = (on) => {
-    sky.visible = !on; moon.visible = on;
+    sky.visible = !on; clouds.visible = !on; moon.visible = on;
     scene.background = on ? new THREE.Color(0x060a14) : day.bg;
     scene.fog.color.copy(on ? new THREE.Color(0x070b13) : day.fogC);
     scene.fog.near = on ? 6 : day.fogN; scene.fog.far = on ? 75 : day.fogF;
