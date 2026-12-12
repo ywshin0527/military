@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>충성! — logo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;900&family=Noto+Sans+KR:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; background: transparent; }
+  body { display: grid; place-items: center; min-height: 100vh; }
+  .card {
+    position: relative; width: 324px; height: 331px; border-radius: 22px; overflow: hidden; box-sizing: border-box;
+    background:
+      radial-gradient(ellipse 70% 55% at 50% 30%, rgba(120, 140, 80, .22), rgba(0, 0, 0, 0) 70%),
+      radial-gradient(ellipse at 50% 120%, #10140c, #050704 70%);
+    box-shadow: inset 0 0 0 1px rgba(200, 214, 154, .08);
+    font-family: 'Noto Serif KR', serif; color: #f1f3e6;
+  }
+  .tag { position: absolute; top: 12px; left: 12px; padding: 4px 10px; border-radius: 7px; background: #1a1f16;
+    font: 700 15px 'Noto Sans KR', sans-serif; letter-spacing: .04em; color: #e9eddc; }
+  .badge { position: absolute; top: 9px; right: 10px; padding: 3px 9px; border-radius: 8px; background: #3fcf8e;
+    font: 700 15px 'Noto Sans KR', sans-serif; color: #fff; }
+  .icon { position: absolute; left: 50%; top: 46px; width: 86px; height: 86px; transform: translateX(-50%);
+    border: 2px solid #4a5338; background: #12160e; box-shadow: 0 0 24px rgba(200, 214, 154, .12); }
+  .icon svg { width: 100%; height: 100%; display: block; }
+  .sub { position: absolute; top: 170px; width: 100%; text-align: center; font-size: 12.5px; letter-spacing: .42em;
+    color: #c9cfb6; padding-left: .42em; box-sizing: border-box; }
+  .title { position: absolute; top: 193px; width: 100%; text-align: center; font-weight: 900; font-size: 64px; line-height: 1;
+    letter-spacing: .06em; color: #f4f5ea; text-shadow: 0 0 18px rgba(200, 214, 154, .35), 0 2px 0 rgba(0, 0, 0, .6); }
+  .rule { position: absolute; top: 262px; left: 50%; width: 136px; height: 1px; transform: translateX(-50%);
+    background: linear-gradient(90deg, transparent, #c8d69a 18%, #c8d69a 82%, transparent); opacity: .85; }
+  .ko { position: absolute; top: 272px; width: 100%; text-align: center; font: 500 13px 'Noto Sans KR', sans-serif;
+    letter-spacing: .32em; color: #c8d69a; padding-left: .32em; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<div class="card" id="logo">
+  <div class="tag">FPS</div>
+  <div class="badge">ALL</div>
+  <div class="icon">
+    <svg viewBox="0 0 86 86" fill="none" stroke="#c8d69a" stroke-linecap="round">
+      <!-- crosshair -->
+      <circle cx="43" cy="43" r="22" stroke-width="2.2"/>
+      <line x1="43" y1="12" x2="43" y2="29" stroke-width="2.2"/>
+      <line x1="43" y1="57" x2="43" y2="74" stroke-width="2.2"/>
+      <line x1="12" y1="43" x2="29" y2="43" stroke-width="2.2"/>
+      <line x1="57" y1="43" x2="74" y2="43" stroke-width="2.2"/>
+      <!-- private's single rank bar at the centre -->
+      <rect x="36" y="40.5" width="14" height="5" rx="1" fill="#f2c94c" stroke="none"/>
+    </svg>
+  </div>
+  <div class="sub">REPUBLIC OF KOREA ARMY</div>
+  <div class="title">충성!</div>
+  <div class="rule"></div>
+  <div class="ko">이등병 김민준의 진급기</div>
+</div>
+</body>
+</html>
