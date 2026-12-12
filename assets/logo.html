@@ -4,55 +4,59 @@
 <meta charset="utf-8">
 <title>Military Upgrade — logo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;900&family=Noto+Serif:wght@700;900&family=Noto+Sans+KR:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
 <style>
   html, body { margin: 0; background: transparent; }
   body { display: grid; place-items: center; min-height: 100vh; }
   .card {
     position: relative; width: 324px; height: 331px; border-radius: 22px; overflow: hidden; box-sizing: border-box;
     background:
-      radial-gradient(ellipse 70% 55% at 50% 30%, rgba(120, 140, 80, .22), rgba(0, 0, 0, 0) 70%),
-      radial-gradient(ellipse at 50% 120%, #10140c, #050704 70%);
-    box-shadow: inset 0 0 0 1px rgba(200, 214, 154, .08);
-    font-family: 'Noto Serif KR', serif; color: #f1f3e6;
+      radial-gradient(ellipse 80% 60% at 50% 34%, rgba(150, 170, 90, .28), rgba(0, 0, 0, 0) 70%),
+      linear-gradient(170deg, #1d2414, #0a0d07 60%);
+    box-shadow: inset 0 0 0 2px rgba(200, 214, 154, .12);
+    color: #eef1df;
   }
-  .tag { position: absolute; top: 12px; left: 12px; padding: 4px 10px; border-radius: 7px; background: #1a1f16;
-    font: 700 15px 'Noto Sans KR', sans-serif; letter-spacing: .04em; color: #e9eddc; }
-  .badge { position: absolute; top: 9px; right: 10px; padding: 3px 9px; border-radius: 8px; background: #3fcf8e;
-    font: 700 15px 'Noto Sans KR', sans-serif; color: #fff; }
-  .icon { position: absolute; left: 50%; top: 46px; width: 86px; height: 86px; transform: translateX(-50%);
-    border: 2px solid #4a5338; background: #12160e; box-shadow: 0 0 24px rgba(200, 214, 154, .12); }
-  .icon svg { width: 100%; height: 100%; display: block; }
-  .sub { position: absolute; top: 170px; width: 100%; text-align: center; font-size: 14px; letter-spacing: .55em;
-    color: #c9cfb6; padding-left: .55em; box-sizing: border-box; }
-  .title { position: absolute; top: 192px; width: 100%; text-align: center; font-family: 'Noto Serif', serif; font-weight: 900; font-size: 54px; line-height: 1;
-    letter-spacing: .02em; color: #f4f5ea; text-shadow: 0 0 18px rgba(200, 214, 154, .35), 0 2px 0 rgba(0, 0, 0, .6); }
-  .rule { position: absolute; top: 262px; left: 50%; width: 136px; height: 1px; transform: translateX(-50%);
-    background: linear-gradient(90deg, transparent, #c8d69a 18%, #c8d69a 82%, transparent); opacity: .85; }
-  .ko { position: absolute; top: 272px; width: 100%; text-align: center; font: 500 14px 'Noto Sans KR', sans-serif;
-    letter-spacing: .4em; color: #c8d69a; padding-left: .4em; box-sizing: border-box; }
+  /* diagonal stripes in the top corner */
+  .stripes { position: absolute; top: -40px; right: -60px; width: 200px; height: 90px; transform: rotate(35deg); opacity: .16;
+    background: repeating-linear-gradient(90deg, #f2c94c 0 12px, transparent 12px 24px); }
+  .tag { position: absolute; top: 14px; left: 14px; padding: 3px 9px; border: 1.5px solid #c8d69a; border-radius: 4px;
+    font: 18px 'Black Ops One', sans-serif; letter-spacing: .08em; color: #c8d69a; }
+  .emblem { position: absolute; left: 50%; top: 30px; width: 112px; height: 124px; transform: translateX(-50%);
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .6)) drop-shadow(0 0 18px rgba(200, 214, 154, .18)); }
+  .title1 { position: absolute; top: 166px; width: 100%; text-align: center; font: 22px 'Black Ops One', sans-serif;
+    letter-spacing: .32em; padding-left: .32em; box-sizing: border-box; color: #c9d1ad; }
+  .title2 { position: absolute; top: 190px; width: 100%; text-align: center; font: 58px/1 'Black Ops One', sans-serif;
+    letter-spacing: .01em;
+    background: linear-gradient(180deg, #fff6d0 0%, #f2c94c 55%, #b8862a 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .7)); }
+  /* Korean name on a name-tape strip */
+  .tape { position: absolute; top: 266px; left: 50%; transform: translateX(-50%); padding: 6px 18px 7px; background: #3d4630;
+    border-top: 1px solid #5b6748; border-bottom: 1px solid #262c1d; box-shadow: 0 3px 8px rgba(0, 0, 0, .5);
+    font: 900 14px 'Noto Sans KR', sans-serif; letter-spacing: .3em; padding-left: calc(18px + .3em); color: #f0eedc; white-space: nowrap; }
 </style>
 </head>
 <body>
 <div class="card" id="logo">
+  <div class="stripes"></div>
   <div class="tag">FPS</div>
-  <div class="badge">ALL</div>
-  <div class="icon">
-    <svg viewBox="0 0 86 86" fill="none" stroke="#c8d69a" stroke-linecap="round">
-      <!-- crosshair -->
-      <circle cx="43" cy="43" r="22" stroke-width="2.2"/>
-      <line x1="43" y1="12" x2="43" y2="29" stroke-width="2.2"/>
-      <line x1="43" y1="57" x2="43" y2="74" stroke-width="2.2"/>
-      <line x1="12" y1="43" x2="29" y2="43" stroke-width="2.2"/>
-      <line x1="57" y1="43" x2="74" y2="43" stroke-width="2.2"/>
-      <!-- private's single rank bar at the centre -->
-      <rect x="36" y="40.5" width="14" height="5" rx="1" fill="#f2c94c" stroke="none"/>
-    </svg>
-  </div>
-  <div class="sub">MILITARY</div>
-  <div class="title">UPGRADE</div>
-  <div class="rule"></div>
-  <div class="ko">밀리터리 업그레이드</div>
+  <svg class="emblem" viewBox="0 0 112 124">
+    <defs>
+      <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f5c38"/><stop offset="1" stop-color="#262e19"/></linearGradient>
+      <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".5" stop-color="#f2c94c"/><stop offset="1" stop-color="#b8862a"/></linearGradient>
+    </defs>
+    <!-- shield -->
+    <path d="M56 4 L104 18 V58 C104 88 82 108 56 120 C30 108 8 88 8 58 V18 Z" fill="url(#sh)" stroke="#c8d69a" stroke-width="3"/>
+    <path d="M56 13 L96 25 V58 C96 83 78 100 56 111 C34 100 16 83 16 58 V25 Z" fill="none" stroke="rgba(200,214,154,.35)" stroke-width="1.2"/>
+    <!-- three rank chevrons stacking up: the top one in gold = upgrade -->
+    <path d="M30 92 L56 76 L82 92 L82 101 L56 85 L30 101 Z" fill="#c8d69a"/>
+    <path d="M30 72 L56 56 L82 72 L82 81 L56 65 L30 81 Z" fill="#c8d69a"/>
+    <path d="M30 52 L56 34 L82 52 L82 62 L56 44 L30 62 Z" fill="url(#gold)"/>
+    <!-- star above -->
+    <path d="M56 17 l3.2 6.6 7.2 1 -5.2 5.1 1.2 7.2 -6.4 -3.4 -6.4 3.4 1.2 -7.2 -5.2 -5.1 7.2 -1z" fill="url(#gold)"/>
+  </svg>
+  <div class="title1">MILITARY</div>
+  <div class="title2">UPGRADE</div>
+  <div class="tape">밀리터리 업그레이드</div>
 </div>
 </body>
 </html>

@@ -69,9 +69,9 @@ body.cine #hud { opacity: 0; }
 #title .tbg { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 60%, rgba(40,50,30,.55), rgba(0,0,0,.92)),
   repeating-linear-gradient(45deg, #1d2417 0 6px, #232b1c 6px 12px); }
 #title .tbox { position: relative; text-align: center; padding: 40px; }
-#title .sub { letter-spacing: .7em; font-size: clamp(14px, 1.6vw, 20px); color: #c9cfb6; font-family: 'Noto Serif', serif; padding-left: .7em; }
-#title h1 { font-family: 'Noto Serif', serif; font-size: clamp(56px, 10vw, 128px); font-weight: 900; letter-spacing: .04em; line-height: 1.1; margin: 10px 0 4px;
-  background: linear-gradient(180deg, #f5f1dc, #a8b27a); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 6px 30px rgba(0,0,0,.4); }
+#title .sub { letter-spacing: .7em; font-size: clamp(14px, 1.6vw, 20px); color: #c9d1ad; font-family: 'Black Ops One', sans-serif; padding-left: .7em; }
+#title h1 { font-family: 'Black Ops One', sans-serif; font-size: clamp(56px, 10vw, 128px); font-weight: 400; letter-spacing: .02em; line-height: 1.1; margin: 10px 0 4px;
+  background: linear-gradient(180deg, #fff6d0, #f2c94c 55%, #b8862a); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 6px 30px rgba(0,0,0,.4); }
 #title .sub2 { font-size: 16px; letter-spacing: .3em; color: #c8d69a; margin-bottom: 36px; }
 #title .rule { width: 220px; height: 1px; margin: 6px auto 14px; background: linear-gradient(90deg, transparent, #c8d69a 18%, #c8d69a 82%, transparent); }
 #startBtn, #continueBtn { font: inherit; font-size: 20px; font-weight: 700; letter-spacing: .3em; padding: 14px 54px; border: 2px solid #c8d69a; background: rgba(200,214,154,.12);
