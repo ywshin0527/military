@@ -1044,4 +1044,4 @@ function start() {
 $('fade').style.opacity = 0;
 
 // debug / testing hooks
-window.__game = { boars, promote, sergeantHurt, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };
+window.__game = { boars, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };

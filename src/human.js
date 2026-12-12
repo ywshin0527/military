@@ -306,15 +306,38 @@ export class Soldier {
 
   setPose(name) { this.pose = name; }
   setRank(rank) { this.p.rank = rank; this.rankMat.map = rankPatch(rank); this.rankMat.needsUpdate = true; }
-  // rifle held at the ready in both hands (barrel forward, stock at the right shoulder)
+  // rifle shouldered in both hands: bladed stance (torso turned), arms solved with IK onto grip & handguard
   holdRifleHands(rifle) {
-    const g = new THREE.Group(); g.position.set(0.1, 0.32, 0.4); g.rotation.set(0.12, Math.PI - 0.08, 0);
-    g.add(rifle); this.bones.chest.add(g); this.handRifle = rifle; this.setPose('rifle');
+    const th = 0.75, sc = 0.8;
+    const f = new THREE.Vector3(-Math.sin(th), 0, Math.cos(th)); // aim direction expressed in the twisted chest frame
+    rifle.scale.setScalar(sc);
+    const g = new THREE.Group();
+    g.position.set(0.13, 0.47, 0.12 * this.p.build).addScaledVector(f, 0.56 * sc); // butt in the right shoulder pocket
+    g.rotation.y = Math.PI - th;
+    g.add(rifle); this.bones.chest.add(g);
+    this.handRifle = rifle;
+    this.aim = { group: g, grip: new THREE.Vector3(0.012, -0.16, 0.2), guard: new THREE.Vector3(-0.01, -0.09, -0.24) };
+    this.setPose('rifle');
     return rifle;
   }
-  // show/hide cap and slung rifle (off while in bed)
-  setGear(on) { this.cap.visible = on; (this.slung || []).forEach(o => { o.visible = on; }); }
-
+  _armIK(side, T) {
+    const s = side === 'R' ? 1 : -1;
+    const sh = this.bones['shoulder' + side], el = this.bones['elbow' + side], wr = this.bones['wrist' + side];
+    const a = 0.29, b = 0.32;
+    const D = T.clone().sub(sh.position);
+    const dir = D.clone().normalize();
+    const d = Math.min(D.length(), a + b - 0.002);
+    const A = Math.acos(THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
+    const bend = Math.PI - Math.acos(THREE.MathUtils.clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
+    const pole = new THREE.Vector3(s * 0.7, -1, -0.15);
+    const perp = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+    const u = dir.clone().multiplyScalar(Math.cos(A)).addScaledVector(perp, Math.sin(A)); // upper arm direction
+    const w = dir.clone().sub(u.clone().multiplyScalar(dir.dot(u))).normalize();          // forearm bends this way
+    const Y = u.clone().negate(), X = new THREE.Vector3().crossVectors(Y, w);
+    sh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, w));
+    el.rotation.set(-bend, 0, 0);
+    wr.rotation.set(0.2, 0, side === 'R' ? 0.3 : -0.2);
+  }
   playGesture(name, dur = 1.6) { this.gesture = { name, t: 0, dur }; return new Promise(r => setTimeout(r, dur * 1000)); }
 
   // target rotations for the base pose
@@ -425,6 +448,7 @@ export class Soldier {
     if (this.walkSpeed > 0.01) this.walkPhase += dt * 7.5 * Math.min(1.4, this.walkSpeed + 0.3);
     const b = this._basePose(time);
     if (this.override) Object.assign(b, this.override); // scripted bone angles (e.g. getting out of bed)
+    if (this.aim) { b.spine = [b.spine[0], 0.4, 0]; b.chest = [b.chest[0], 0.35, 0]; b.neck = [0, -0.35, 0]; b.head = [0.06, -0.38, 0]; }
     this._gesturePose(b, time);
     // smooth towards targets
     const k = 1 - Math.exp(-dt * 14);
@@ -433,6 +457,13 @@ export class Soldier {
       bone.rotation.x += (b[name][0] - bone.rotation.x) * k;
       bone.rotation.y += (b[name][1] - bone.rotation.y) * k;
       bone.rotation.z += (b[name][2] - bone.rotation.z) * k;
+    }
+    if (this.aim) {
+      const g = this.aim.group, r = this.handRifle;
+      g.updateMatrix(); r.updateMatrix();
+      const toChest = p => p.clone().applyMatrix4(r.matrix).applyMatrix4(g.matrix);
+      this._armIK('R', toChest(this.aim.grip));
+      this._armIK('L', toChest(this.aim.guard));
     }
     // hips bob
     this.bones.hips.position.y = 0.98 * this.p.height + (this.walkSpeed > 0.01 ? Math.abs(Math.cos(this.walkPhase)) * 0.025 * Math.min(1, this.walkSpeed) - 0.015 : 0);
