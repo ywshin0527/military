@@ -160,3 +160,15 @@ body.touch #hp { top: 64px; left: 12px; width: 150px; }
 body.pushup #crosshair { display: none; }
 body.cine #barks { left: 50%; transform: translateX(-50%); top: 14vh; align-items: center; }
 @media (max-width: 700px) { .bark { font-size: 13px; } #barks { top: 30%; left: 10px; } }
+
+/* taekwondo sparring: opponent bar + kick name */
+#foe { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); width: min(420px, 60vw); z-index: 7; pointer-events: none; text-align: center;
+  font: 700 14px "Noto Sans KR", sans-serif; color: #fff; text-shadow: 0 1px 3px #000; }
+#foe .bar { height: 10px; margin-top: 4px; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.35); border-radius: 6px; overflow: hidden; }
+#foe .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #e04a3a, #ffb03a); transition: width .15s; }
+body.cine #foe { opacity: 0; }
+#kickName { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); z-index: 7; pointer-events: none;
+  font: 900 30px "Noto Sans KR", sans-serif; color: #fff; text-shadow: 0 2px 0 #b3261e, 0 0 14px rgba(0,0,0,.6); animation: kickPop .55s ease-out forwards; }
+#kickName.blocked { color: #9fc3ff; text-shadow: 0 2px 0 #1f2f5a, 0 0 14px rgba(0,0,0,.6); }
+@keyframes kickPop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.8); } 25% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -18px) scale(1); } }
+@media (max-width: 700px) { #kickName { font-size: 22px; } }

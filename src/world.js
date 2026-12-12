@@ -424,6 +424,27 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
     return world.exam;
   };
 
+  // outdoor taekwondo sparring mat (chapter 4), built on demand
+  world.buildDojang = () => {
+    if (world.dojang) return world.dojang;
+    const C = new THREE.Vector3(3.4, 0, 8.0), H = 3.2;
+    const g = new THREE.Group(); g.position.copy(C); scene.add(g);
+    const blue = new THREE.MeshStandardMaterial({ color: 0x2d5fb0, roughness: 0.85 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xc23a33, roughness: 0.85 });
+    const outer = m(new THREE.BoxGeometry(H * 2 + 1.6, 0.05, H * 2 + 1.6), red); outer.position.y = 0.025; g.add(outer);
+    const inner = m(new THREE.BoxGeometry(H * 2, 0.06, H * 2), blue); inner.position.y = 0.03; g.add(inner);
+    // seams between foam tiles
+    const seam = new THREE.MeshBasicMaterial({ color: 0x24508f });
+    for (let i = -2; i <= 2; i++) for (const rot of [0, 1]) { const l = m(new THREE.PlaneGeometry(rot ? H * 2 : 0.012, rot ? 0.012 : H * 2), seam, false); l.rotation.x = -Math.PI / 2; l.position.set(rot ? 0 : i * 1.28, 0.061, rot ? i * 1.28 : 0); g.add(l); }
+    // marks for the two fighters
+    for (const [z, c] of [[1.0, 0xc23a33], [-1.0, 0x2d5fb0]]) { const mk = m(new THREE.PlaneGeometry(0.5, 0.06), new THREE.MeshBasicMaterial({ color: c === 0x2d5fb0 ? 0xffffff : c }), false); mk.rotation.x = -Math.PI / 2; mk.position.set(0, 0.062, z); g.add(mk); }
+    const banner = m(new THREE.PlaneGeometry(3.2, 0.7), new THREE.MeshStandardMaterial({ map: textLabel('태권도 겨루기', { w: 640, h: 140, bg: '#f6f2e2', fg: '#b3261e', font: 'bold 84px "Noto Sans KR",sans-serif', border: '#1f2f5a' }), roughness: 0.7, side: THREE.DoubleSide }), false);
+    banner.position.set(0, 2.4, -H - 1.2); g.add(banner);
+    for (const sx of [-1.7, 1.7]) { const p = m(new THREE.CylinderGeometry(0.05, 0.05, 2.8, 10), new THREE.MeshStandardMaterial({ color: 0x555a50, metalness: 0.5, roughness: 0.5 })); p.position.set(sx, 1.4, -H - 1.2); g.add(p); }
+    world.dojang = { group: g, center: C, half: H };
+    return world.dojang;
+  };
+
   // ---- Flagpole with Taegukgi ----
   const poleMat = new THREE.MeshStandardMaterial({ color: 0xdedede, metalness: 0.9, roughness: 0.25 });
   const pole = m(new THREE.CylinderGeometry(0.06, 0.09, 10, 16), poleMat); pole.position.set(-8, 5, 6); scene.add(pole);

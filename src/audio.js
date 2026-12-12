@@ -26,7 +26,7 @@ export class Audio {
     if (vol < 1) {
       out = c.createGain(); out.gain.value = vol;
       const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900 + vol * 2500;
-      out.connect(lp).connect(out);
+      out.connect(lp).connect(this.master); // (was wired back into itself, so distant shots were silent)
     }
     // crack
     const n = this._src(0.5);
@@ -124,6 +124,14 @@ export class Audio {
       const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.22, t + 0.03); g.gain.setValueAtTime(0.22, t + d - 0.06); g.gain.linearRampToValueAtTime(0, t + d);
       o.connect(bp).connect(g).connect(this.master); o.start(t); o.stop(t + d + 0.02); lfo.start(t); lfo.stop(t + d + 0.02);
     }
+  }
+  // kick whoosh: band-passed noise sweep
+  swoosh() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, n = this._src(0.35);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2; bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(2400, t + 0.22);
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    n.connect(bp).connect(g).connect(this.master);
   }
   woodHit() { this._tick(700 + Math.random() * 300, 0.12, 0.6); this._tick(180, 0.1, 0.4); }
   woodBreak() { for (let i = 0; i < 5; i++) setTimeout(() => this._tick(300 + Math.random() * 900, 0.18, 0.7), i * 55); }

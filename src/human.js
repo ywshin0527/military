@@ -29,75 +29,36 @@ function mesh(geo, mat, cast = true) {
   return m;
 }
 
-// A sculpted head: dense sphere, shaped into skull/jaw, with nose, brow, cheek and chin
-// sculpted straight into the mesh (seamless), plus vertex-colour make-up (blush, lips tint).
+// Slim head with a V-line jaw, a defined chin and a subtle nose ridge; features are painted (face.js).
 const G2 = (x, s) => Math.exp(-(x * x) / (2 * s * s));
 function headGeometry(p) {
-  const g = new THREE.SphereGeometry(0.1, 80, 60); // ~9.6k tris (was 40k per head: the main cost with a full squad on screen)
+  const g = new THREE.SphereGeometry(0.1, 64, 48);
   const pos = g.attributes.position;
   const col = new Float32Array(pos.count * 3);
-  const base = new THREE.Color(p.skin);
-  const blush = new THREE.Color(p.blush);
-  const lipC = new THREE.Color(p.lips);
-  const brow = new THREE.Color(p.hair);
+  const white = new THREE.Color(1, 1, 1), shade = white.clone().multiplyScalar(0.84); // vertex colour multiplies the painted map
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    let x = v.x * 0.745, y = v.y * 1.1, z = v.z * 0.96;
-    if (y < 0) y *= 0.9; // shorter, softer lower face
-    // jaw: soft U-shaped narrowing towards the chin
-    const t = THREE.MathUtils.clamp((-0.015 - y) / 0.1, 0, 1);
-    x *= 1 - p.jaw * 0.85 * Math.pow(t, 1.7);
-    if (z < 0) z *= 1 - 0.55 * t; else z *= 1 - 0.1 * t;
-    // flatter face plane, fuller cranium at the back
-    if (z > 0.068) z = 0.068 + (z - 0.068) * 0.55;
-    if (z < -0.03 && y > -0.03) z *= 1.05;
-    const front = THREE.MathUtils.smoothstep(z, 0.02, 0.06);
-    const ax = Math.abs(x);
+    let x = v.x * 0.75, y = v.y * 1.04, z = v.z * 0.95;
+    if (y < 0) y *= 0.9; // shorter lower face
+    // V-line: the lower face narrows towards a defined chin
+    const t = THREE.MathUtils.clamp((-0.005 - y) / 0.1, 0, 1);
+    x *= 1 - (0.2 + p.jaw * 0.28) * Math.pow(t, 1.7); // squarer jaw angle, then a firm chin
+    if (z < 0) z *= 1 - 0.5 * t; else z *= 1 - 0.12 * t;
+    if (z > 0.07) z = 0.07 + (z - 0.07) * 0.6; // flatter face plane
+    const front = THREE.MathUtils.smoothstep(z, 0.03, 0.065);
     let d = 0;
-    // brow ridge & forehead
-    d += 0.0025 * G2(y - 0.026, 0.009) * G2(ax - 0.028, 0.03);
-    // eye sockets
-    d -= 0.0025 * G2(ax - 0.031, 0.012) * G2(y - 0.004, 0.009);
-    // nose: bridge ridge growing towards the tip, tip ball, nostril wings
-    const along = THREE.MathUtils.clamp((0.004 - y) / 0.04, 0, 1);
-    d += (0.0015 + 0.0072 * along * along) * G2(x, 0.006 + 0.002 * along) * (y < 0.004 && y > -0.038 ? 1 : (y <= -0.038 ? G2(y + 0.038, 0.004) : G2(y - 0.004, 0.006)));
-    d += 0.0068 * G2(x, 0.0072) * G2(y + 0.034, 0.0058);
-    d += 0.0035 * G2(ax - 0.0105, 0.004) * G2(y + 0.038, 0.004);
-    // philtrum / lips area & chin
-    d += 0.0035 * G2(x, 0.017) * G2(y + 0.056, 0.011);
-    d += 0.007 * G2(x, 0.02) * G2(y + 0.088, 0.011);
-    // upper-lid fold & under-eye fullness
-    // philtrum dip
-    d -= 0.0012 * G2(x, 0.0035) * G2(y + 0.046, 0.004);
-    // groove under the lower lip
-    d -= 0.0022 * G2(x, 0.014) * G2(y + 0.071, 0.0035);
-    // cheekbones
-    d += 0.0025 * G2(ax - 0.043, 0.012) * G2(y + 0.012, 0.011);
+    const along = THREE.MathUtils.clamp((0.012 - y) / 0.044, 0, 1);
+    d += (0.001 + 0.0055 * along) * G2(x, 0.0055 + 0.002 * along) * (y > -0.034 && y < 0.012 ? 1 : G2(y + 0.034, 0.004)); // nose ridge
+    d += 0.0035 * G2(x, 0.006) * G2(y + 0.031, 0.004);  // nose tip
+    d += 0.002 * G2(Math.abs(x) - 0.028, 0.02) * G2(y - 0.024, 0.006); // brow ridge
+    d += 0.003 * G2(x, 0.016) * G2(y + 0.084, 0.009);    // chin
     z += d * front;
-    x += Math.sign(x) * 0.001 * G2(ax - 0.05, 0.01) * G2(y + 0.02, 0.012) * front;
     pos.setXYZ(i, x, y, z);
-    // colour
-    const c = base.clone();
-    c.lerp(blush, p.blushAmt * G2(ax - 0.045, 0.014) * G2(y + 0.03, 0.012) * front);
-    c.lerp(blush, 0.15 * G2(x, 0.006) * G2(y + 0.034, 0.008) * front); // warm nose tip
-    c.lerp(lipC, 0.18 * G2(x, 0.017) * G2(y + 0.055, 0.006) * front);
-    c.multiplyScalar(1 - 0.12 * G2(ax - 0.031, 0.012) * G2(y - 0.006, 0.008) * front); // soft eye shadow
-    const ao = 0.22 * G2(ax - 0.0085, 0.0028) * G2(y + 0.039, 0.0028)   // nostrils
-      + 0.09 * G2(ax - 0.0135, 0.004) * G2(y + 0.016, 0.014)            // sides of the nose
-      + 0.07 * G2(ax - 0.052, 0.012) * G2(y + 0.048, 0.012)             // under the cheekbones
-      + 0.06 * G2(ax - 0.066, 0.01) * G2(y - 0.018, 0.02)               // temples
-      + 0.12 * G2(x, 0.012) * G2(y + 0.071, 0.003)                      // under lower lip
-      + 0.16 * G2(ax - 0.031, 0.011) * G2(y - 0.0195, 0.0024)           // eyelid crease
-      + 0.1 * G2(ax - 0.0165, 0.003) * G2(y + 0.058, 0.003);            // mouth corners
-    c.multiplyScalar(1 - ao * front);
-    c.lerp(new THREE.Color(1, 0.96, 0.92), (0.1 * G2(x, 0.005) * G2(y + 0.012, 0.016) + 0.06 * G2(x, 0.02) * G2(y - 0.05, 0.02)) * front); // highlights
-    if (y < -0.085) c.multiplyScalar(0.94);
-    if (p.stubble) c.lerp(new THREE.Color(0x7d6d62), 0.16 * THREE.MathUtils.smoothstep(-y, 0.06, 0.1) * (z > -0.02 ? 1 : 0));
+    const c = white.clone().lerp(shade, 0.6 * THREE.MathUtils.smoothstep(-y, 0.075, 0.105));
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  // planar projection of the painted face onto the front of the head
   const uv = g.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -135,24 +96,22 @@ function buzzTexture(hair, skin) {
 function buildHead(p) {
   const head = new THREE.Group();
   const painter = new FacePainter(p);
-  const skinMat = new THREE.MeshPhysicalMaterial({ map: painter.texture, roughness: 0.66, sheen: 0.25, sheenRoughness: 0.7, sheenColor: new THREE.Color(0xffd6c8) });
+  const skinMat = new THREE.MeshStandardMaterial({ map: painter.texture, roughness: 0.75, vertexColors: true });
   const plain = skinMaterial(p.skin);
   const skull = mesh(headGeometry(p), skinMat);
   head.add(skull);
   // ears
   for (const s of [-1, 1]) {
     const eg = new THREE.SphereGeometry(0.024, 20, 14); eg.scale(0.32, 1, 0.62);
-    const ear = mesh(eg, plain); ear.position.set(s * 0.069, -0.006, -0.01); ear.rotation.y = s * 0.35; head.add(ear);
+    const ear = mesh(eg, plain); ear.position.set(s * 0.075, -0.004, -0.008); ear.rotation.y = s * 0.35; head.add(ear);
     const inn = mesh(new THREE.SphereGeometry(0.012, 10, 8), new THREE.MeshStandardMaterial({ color: new THREE.Color(p.skin).multiplyScalar(0.72), roughness: 0.7 }), false);
-    inn.scale.set(0.3, 1, 0.6); inn.position.set(s * 0.074, -0.006, -0.006); inn.rotation.y = s * 0.35; head.add(inn);
+    inn.scale.set(0.3, 1, 0.6); inn.position.set(s * 0.08, -0.004, -0.004); inn.rotation.y = s * 0.35; head.add(inn);
   }
   // hair: very short military cut
   const hairMat = new THREE.MeshStandardMaterial({ map: buzzTexture(p.hair, p.skin), color: 0xffffff, roughness: 0.85, transparent: true, alphaTest: 0.02 });
   const hg = new THREE.SphereGeometry(0.1, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.6);
-  hg.scale(0.79, 1.12, 1.03);
+  hg.scale(0.81, 1.12, 1.02);
   const hair = mesh(hg, hairMat); hair.position.set(0, 0.008, -0.01); hair.rotation.x = -0.72; head.add(hair);
-  const sideMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(p.hair).lerp(new THREE.Color(p.skin), 0.35), roughness: 0.9 });
-  for (const s of [-1, 1]) { const sb = mesh(new THREE.BoxGeometry(0.003, 0.02, 0.009), sideMat, false); sb.position.set(s * 0.069, 0.017, 0.02); sb.rotation.y = s * 0.2; head.add(sb); }
   head.userData = { painter };
   return head;
 }
@@ -215,7 +174,7 @@ export class Soldier {
     const skin = skinMaterial(p.skin);
     const boots = new THREE.MeshStandardMaterial({ color: 0x141210, roughness: 0.38, metalness: 0.05 });
     const belt = new THREE.MeshStandardMaterial({ color: 0x2f3324, roughness: 0.7 });
-    this.mats = { camo, skin };
+    this.mats = { camo, skin, boots, belt };
 
     const B = this.bones = {};
     const scale = p.height;
@@ -244,7 +203,7 @@ export class Soldier {
     const unitTape = mesh(new THREE.PlaneGeometry(0.09, 0.022), new THREE.MeshStandardMaterial({ map: textLabel('대한민국 육군', { w: 256, h: 64, bg: '#3e4630', fg: '#111', font: 'bold 34px "Noto Sans KR","Malgun Gothic",sans-serif' }), roughness: 0.9 }), false);
     unitTape.position.set(-0.078, 0.415, 0.122 * p.build); unitTape.rotation.y = -0.2; chest.add(unitTape);
     const rp = mesh(new THREE.PlaneGeometry(0.045, 0.045), new THREE.MeshStandardMaterial({ map: rankPatch(p.rank), roughness: 0.85 }), false);
-    rp.position.set(0, 0.47, 0.098 * p.build); rp.rotation.x = -0.35; chest.add(rp); this.rankMat = rp.material;
+    rp.position.set(0, 0.47, 0.098 * p.build); rp.rotation.x = -0.35; chest.add(rp); this.rankMat = rp.material; this.tapes = [nameTape, unitTape, rp];
     for (const s of [-1, 1]) {
       const col = mesh(new THREE.BoxGeometry(0.09, 0.05, 0.012), camo);
       col.position.set(s * 0.055, 0.525, 0.04); col.rotation.set(-0.5, s * 0.5, s * 0.5); chest.add(col);
@@ -367,6 +326,16 @@ export class Soldier {
     wr.rotation.set(0.2, 0, side === 'R' ? 0.3 : -0.2);
   }
   // show/hide cap and slung rifle (off while in bed)
+  // 'army' (camouflage) or 'dobok' (white taekwondo uniform, black belt, bare feet)
+  setOutfit(kind) {
+    const M = this.mats, d = kind === 'dobok';
+    if (!M.camoMap) { M.camoMap = M.camo.map; M.camoBump = M.camo.bumpMap; }
+    M.camo.map = d ? null : M.camoMap; M.camo.bumpMap = d ? null : M.camoBump; M.camo.color.set(d ? 0xf3f2ec : 0xffffff); M.camo.needsUpdate = true;
+    M.boots.color.set(d ? this.p.skin : 0x141210); M.boots.roughness = d ? 0.6 : 0.38;
+    M.belt.color.set(d ? 0x111111 : 0x2f3324);
+    this.tapes.forEach(t => { t.visible = !d; });
+    this.outfit = kind;
+  }
   setGear(on) { this.cap.visible = on; (this.slung || []).forEach(o => { o.visible = on; }); }
 
   playGesture(name, dur = 1.6) { this.gesture = { name, t: 0, dur }; return new Promise(r => setTimeout(r, dur * 1000)); }
@@ -394,6 +363,12 @@ export class Soldier {
     } else if (this.pose === 'rifle') {
       b.shoulderR = [-0.35, 0, 0.18]; b.elbowR = [-1.35, 0.1, 0];
       b.shoulderL = [-0.55, 0.0, -0.3]; b.elbowL = [-1.15, -0.4, 0];
+    } else if (this.pose === 'guard') { // taekwondo fighting stance, light bounce on the toes
+      const bo = Math.sin(time * 7) * 0.05;
+      b.shoulderL = [-0.8, 0, -0.32]; b.elbowL = [-1.95, 0.35, 0]; b.shoulderR = [-0.5, 0, 0.38]; b.elbowR = [-2.15, -0.35, 0];
+      b.thighL = [-0.32, 0, -0.07]; b.kneeL = [0.38 + bo, 0, 0]; b.ankleL = [-0.06, 0, 0];
+      b.thighR = [0.28, 0, 0.1]; b.kneeR = [0.32 + bo, 0, 0]; b.ankleR = [-0.3, 0, 0];
+      b.spine = [0.08, 0.25, 0]; b.neck = [0, -0.12, 0]; b.head = [-0.05, -0.12, 0];
     } else if (this.pose === 'handOnHip') {
       b.shoulderR = [0.1, 0, 0.55]; b.elbowR = [-1.4, 0.6, 0];
     }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld, LAYOUT } from './world.js';
 import { Soldier, uniformMaterial } from './human.js';
-import { buildRifle, buildRifleLite, buildViewmodelArms, buildCasing, buildMagazine } from './weapon.js';
+import { buildRifle, buildRifleLite, buildHand, mergeByMaterial, buildViewmodelArms, buildCasing, buildMagazine } from './weapon.js';
 import { radialSprite, bulletHoleTexture, rankPatch } from './textures.js';
 import { Boar } from './boar.js';
 import { Audio } from './audio.js';
@@ -188,6 +188,7 @@ let pointerLocked = false, lockFailed = false;
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (state.mode === 'pushup') doPushup(); else advance(); }
+  if (state.melee && state.mode === 'play') { if (e.code === 'KeyE' || e.code === 'KeyR' || e.code === 'Digit3') kick('spin'); if (e.code === 'Digit1') kick('front'); if (e.code === 'Digit2') kick('round'); return; }
   if (e.code === 'KeyR' && state.mode === 'play') startReload();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -202,6 +203,7 @@ document.addEventListener('mousedown', e => {
   if (state.mode === 'pushup') { if (e.button === 0) doPushup(); return; }
   if (state.mode === 'play') {
     if (!pointerLocked && !lockFailed) { requestLock(); return; }
+    if (state.melee) { if (e.button === 0) kick('front'); if (e.button === 2) kick('round'); return; }
     if (e.button === 0) fire();
     if (e.button === 2) adsHeld = true;
   }
@@ -266,9 +268,9 @@ function setupTouch() {
   document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
   // buttons
   const btn = (id, fn) => $(id).addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, opt);
-  btn('btnFire', () => { if (state.mode === 'play') fire(); else if (state.mode === 'pushup') doPushup(); });
-  btn('btnAim', () => { adsHeld = !adsHeld; $('btnAim').classList.toggle('on', adsHeld); });
-  btn('btnReload', () => { if (state.mode === 'play') startReload(); });
+  btn('btnFire', () => { if (state.mode === 'play') { if (state.melee) kick('front'); else fire(); } else if (state.mode === 'pushup') doPushup(); });
+  btn('btnAim', () => { if (state.melee) { kick('round'); return; } adsHeld = !adsHeld; $('btnAim').classList.toggle('on', adsHeld); });
+  btn('btnReload', () => { if (state.mode === 'play') { if (state.melee) kick('spin'); else startReload(); } });
   // dialogue box / overlays: tap to advance
   for (const id of ['dialog', 'caption', 'bars']) $(id).addEventListener('touchstart', e => { e.preventDefault(); advance(); }, opt);
   $('touch').classList.remove('hidden');
@@ -330,7 +332,8 @@ function updateAnims(dt) {
 function setCine(on) {
   document.body.classList.toggle('cine', on);
   state.mode = on ? 'cine' : 'play';
-  vm.visible = !on;
+  vm.visible = !on && !state.melee;
+  kickVM.visible = !on && !!state.melee;
   faceFill.intensity = on ? 0.55 : 0;
   if (state.night) flashlight.intensity = on ? 2.5 : 20; // close-ups would blow out under the torch
   minjun.root.visible = on;
@@ -491,7 +494,7 @@ function updatePlayer(dt) {
   const bobY = Math.sin(state.bob * 2) * 0.035 * Math.min(1, sp / 3) * (1 - state.ads * 0.8);
   camera.position.set(state.pos.x, 1.62 + bobY, state.pos.z);
   if (state.shake > 0.001) { camera.position.x += (Math.random() - 0.5) * state.shake * 0.12; camera.position.y += (Math.random() - 0.5) * state.shake * 0.12; state.shake *= Math.exp(-dt * 6); }
-  camera.rotation.set(state.pitch + state.recoilRot, state.yaw, Math.sin(state.bob) * 0.004 * Math.min(1, sp / 3));
+  camera.rotation.set(state.pitch + state.recoilRot, state.yaw + spar.spin, Math.sin(state.bob) * 0.004 * Math.min(1, sp / 3));
   // ADS
   const want = adsHeld && !state.reloading ? 1 : 0;
   state.ads += (want - state.ads) * (1 - Math.exp(-dt * 14));
@@ -703,8 +706,10 @@ async function story(from = null) {
   minjun.setPose('idle');
   if (/[?&]night\b/.test(location.search)) from = 'night'; // debug: jump to the night mission
   if (/[?&]day3\b/.test(location.search)) from = 'day3'; // debug: jump to the promotion exam
-  if (from === 'night' || from === 'boar2') { promote('pfc'); await nightMission(from); await chapter3(); await showEnd(); return; }
-  if (from === 'day3' || from === 'exam' || from === 'rush') { promote('pfc'); promote('cpl', true); await chapter3(from === 'day3' ? null : from); await showEnd(); return; }
+  if (/[?&]tkd\b/.test(location.search)) from = 'tkd'; // debug: jump to taekwondo
+  if (from === 'night' || from === 'boar2') { promote('pfc'); await nightMission(from); await chapter3(); await chapter4(); await showEnd(); return; }
+  if (from === 'tkd' || from === 'spar') { promote('pfc', true); promote('cpl', true); promote('sgt', true); await chapter4(from === 'tkd' ? null : from); await showEnd(); return; }
+  if (from === 'day3' || from === 'exam' || from === 'rush') { promote('pfc'); promote('cpl', true); await chapter3(from === 'day3' ? null : from); await chapter4(); await showEnd(); return; }
   if (!from) {
   await wakeUp();
   minjun.root.position.set(0, 0, S.barracksZ - 0.4);
@@ -849,6 +854,7 @@ async function story(from = null) {
 
   await nightMission();
   await chapter3();
+  await chapter4();
   await showEnd();
 }
 async function showEnd() {
@@ -863,7 +869,7 @@ async function showEnd() {
 
 // ------------------------------------------------------------------ save / continue
 const SAVE_KEY = 'chungseong.save';
-const CHAPTERS = { walk: '상사님에게 가기', range: '사격장 과녁', night: '밤 · 총소리', boar2: '밤 · 멧돼지 떼', day3: '진급 시험 날 아침', exam: '진급 시험 · 팔굽혀펴기', rush: '진급 시험 · 멧돼지 10마리' };
+const CHAPTERS = { walk: '상사님에게 가기', range: '사격장 과녁', night: '밤 · 총소리', boar2: '밤 · 멧돼지 떼', day3: '진급 시험 날 아침', exam: '진급 시험 · 팔굽혀펴기', rush: '진급 시험 · 멧돼지 10마리', tkd: '업무날 · 태권도', spar: '태권도 겨루기' };
 function saveCheckpoint(ch) { try { localStorage.setItem(SAVE_KEY, ch); } catch (e) { /* private mode */ } }
 function loadCheckpoint() { try { const c = localStorage.getItem(SAVE_KEY); return CHAPTERS[c] ? c : null; } catch (e) { return null; } }
 
@@ -1477,6 +1483,309 @@ async function chapter3(from = null) {
   await wait(1.2);
 }
 
+// ------------------------------------------------------------------ chapter 4: taekwondo sparring
+// first-person kick rig: guard fists + a leg in a white dobok
+const kickVM = new THREE.Group(); camera.add(kickVM); kickVM.visible = false;
+const dobokMat = new THREE.MeshStandardMaterial({ color: 0xf3f2ec, roughness: 0.8 });
+const fists = [-1, 1].map(s => {
+  const g = new THREE.Group();
+  const f = mergeByMaterial(buildHand(skinVM, { curl: [1.7, 1.7, 1.6], base: 0.25, thumb: 1.1, left: s < 0 }));
+  f.scale.setScalar(1.15); g.add(f);
+  const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.3, 14), dobokMat); sl.position.y = 0.19; g.add(sl);
+  g.position.set(s * 0.17, -0.2, -0.36); g.rotation.set(1.25, 0, s * -0.25);
+  kickVM.add(g); return g;
+});
+const legVM = new THREE.Group(); legVM.rotation.order = 'YXZ'; kickVM.add(legVM); legVM.visible = false;
+{
+  const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.5, 6, 14), dobokMat); th.position.y = -0.33; legVM.add(th);
+  const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.42, 6, 14), dobokMat); shin.position.y = -0.85; legVM.add(shin);
+  const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.13, 6, 12), skinVM); foot.position.set(0, -1.12, -0.06); foot.rotation.x = Math.PI / 2; legVM.add(foot);
+}
+kickVM.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+raycastBlock(kickVM);
+
+const KICKS = {
+  front: { name: '앞차기', D: 0.38, dmg: 9, reach: 1.8, arc: 0.55 },
+  round: { name: '돌려차기', D: 0.55, dmg: 15, reach: 1.95, arc: 0.8 },
+  spin: { name: '뒤후려차기', D: 0.85, dmg: 26, reach: 2.05, arc: 0.95, cd: 1.6 },
+};
+const spar = { active: false, foe: null, kick: null, last: null, spinCd: 0, spin: 0, lost: false };
+function showKickName(text, blocked = false) {
+  const k = $('kickName'); k.textContent = text; k.className = blocked ? 'blocked' : ''; k.classList.remove('hidden');
+  k.style.animation = 'none'; void k.offsetWidth; k.style.animation = '';
+}
+function kick(type) {
+  if (!spar.active || state.mode !== 'play' || spar.kick) return;
+  if (type === 'spin' && spar.spinCd > 0) { showKickName('뒤후려차기 준비 중…', true); return; }
+  spar.kick = { type, t: 0, hit: false };
+  if (type === 'spin') spar.spinCd = KICKS.spin.cd;
+  audio.swoosh();
+  if (Math.random() < 0.35) bark(minjun, pick(['이얍!', '얍!', '하앗!']), 0.9);
+}
+function kickHit(type) {
+  const o = spar.foe; if (!o || o.state === 'down' || o.state === 'ko') return;
+  const K = KICKS[type];
+  const to = o.s.root.position.clone().sub(state.pos); to.y = 0;
+  const d = to.length();
+  const fwd = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+  const ang = Math.acos(THREE.MathUtils.clamp(fwd.dot(to.clone().normalize()), -1, 1));
+  if (d > K.reach || ang > K.arc) { showKickName(K.name + ' (빗나감)', true); spar.last = type; return; }
+  const same = spar.last === type;
+  spar.last = type;
+  let block = o.block + (same ? 0.42 : 0);
+  if (o.state === 'wind' || o.state === 'kick') block *= 0.25; // hard to block while attacking
+  if (Math.random() < block) {
+    showKickName('막혔다! ' + (same ? '(다른 발차기를 써 봐!)' : ''), true);
+    o.hp -= K.dmg * 0.15; audio.impact();
+    o.s.playGesture('nod', 0.4);
+    if (same && Math.random() < 0.5) bark(o.s, pick(['같은 기술은 안 통해!', '보인다!', '어림없지!']), 1.4);
+  } else {
+    const combo = !same && spar.combo ? 1.25 : 1;
+    o.hp -= K.dmg * combo;
+    showKickName(K.name + (combo > 1 ? '! 연속기!' : '!'));
+    audio.hit(); audio.impact(); state.shake = Math.max(state.shake, 0.3);
+    $('hitmark').classList.remove('on'); void $('hitmark').offsetWidth; $('hitmark').classList.add('on');
+    o.state = 'stagger'; o.t = 0; o.push = to.normalize().multiplyScalar(type === 'spin' ? 1.4 : type === 'round' ? 0.9 : 0.6);
+    if (Math.random() < 0.3) bark(o.s, pick(['윽!', '아이고!', '크윽…']), 1.0);
+  }
+  spar.combo = !same;
+  $('foeFill').style.width = Math.max(0, o.hp / o.max * 100) + '%';
+  if (o.hp <= 0) { o.state = 'ko'; o.t = 0; audio.targetFall(); }
+}
+// opponent kick poses (merged over the 'guard' stance)
+function foePose(o, phase, u) {
+  const R = o.kickType === 'round';
+  if (phase === 'wind') return { thighR: [-1.3 * u, 0, R ? 0.5 * u : 0.15], kneeR: [1.9 * u, 0, 0], spine: [0.0, 0.25 - (R ? 0.5 * u : 0), 0] };
+  if (phase === 'kick') return { thighR: [-1.45, 0, R ? 1.0 : 0.15], kneeR: [0.15, 0, 0], spine: [-0.12, R ? -0.5 : 0.2, 0], thighL: [-0.1, 0, -0.05], kneeL: [0.15, 0, 0] };
+  if (phase === 'stagger') return { spine: [-0.35 * u, 0.25, 0], head: [-0.3 * u, 0, 0] };
+  return null;
+}
+function playerHitBy(o) {
+  if (state.mode !== 'play') return;
+  state.hp -= o.atk; audio.impact(); state.shake = 0.8;
+  const d = $('dmg'); d.classList.add('on'); setTimeout(() => d.classList.remove('on'), 90);
+  const away = state.pos.clone().sub(o.s.root.position).setY(0).normalize();
+  state.vel.addScaledVector(away, 5);
+  if (state.hp <= 0) spar.lost = true;
+}
+function updateSpar(dt) {
+  if (!spar.foe) return;
+  const D = world.dojang;
+  spar.spinCd = Math.max(0, spar.spinCd - dt);
+  // ---- player kick animation
+  const k = spar.kick;
+  legVM.visible = !!k;
+  spar.spin = 0;
+  if (k) {
+    const K = KICKS[k.type]; k.t += dt; const u = Math.min(1, k.t / K.D);
+    const e = Math.sin(Math.PI * u);
+    if (k.type === 'front') { legVM.position.set(0.1, -0.95 + 0.25 * e, -0.1); legVM.rotation.set(1.5 * e, 0, 0); }
+    else if (k.type === 'round') { legVM.position.set(0.15, -0.9 + 0.25 * e, -0.05); legVM.rotation.set(1.4 * e, -1.4 + 2.0 * u, -0.3 * e); }
+    else { spar.spin = Math.PI * 2 * THREE.MathUtils.smoothstep(u, 0, 0.75); const v = THREE.MathUtils.clamp((u - 0.45) / 0.55, 0, 1); legVM.visible = v > 0; const ev = Math.sin(Math.PI * v); legVM.position.set(-0.1, -0.9 + 0.3 * ev, -0.05); legVM.rotation.set(1.45 * ev, 1.3 - 1.9 * v, 0.3 * ev); }
+    fists.forEach((f, i) => { f.position.y = -0.2 - 0.06 * e; f.rotation.z = (i ? -0.25 : 0.25) - 0.2 * e; });
+    if (!k.hit && u >= (k.type === 'spin' ? 0.78 : 0.5)) { k.hit = true; kickHit(k.type); }
+    if (u >= 1) spar.kick = null;
+  }
+  if (!spar.active) return;
+  // keep the player on the mat
+  const C = D.center, H = D.half + 0.6;
+  state.pos.x = THREE.MathUtils.clamp(state.pos.x, C.x - H, C.x + H); state.pos.z = THREE.MathUtils.clamp(state.pos.z, C.z - H, C.z + H);
+  // ---- opponent AI
+  const o = spar.foe, s = o.s, r = s.root;
+  const to = state.pos.clone().sub(r.position); to.y = 0;
+  const d = to.length(), dir = to.clone().normalize();
+  if (o.state !== 'ko' && o.state !== 'down') {
+    const ty = Math.atan2(to.x, to.z), dy = Math.atan2(Math.sin(ty - r.rotation.y), Math.cos(ty - r.rotation.y));
+    r.rotation.y += THREE.MathUtils.clamp(dy, -dt * 6, dt * 6);
+  }
+  o.t += dt;
+  switch (o.state) {
+    case 'circle': {
+      o.strafe += dt * o.speed * 0.6;
+      const want = d - 1.55;
+      const side = new THREE.Vector3(dir.z, 0, -dir.x).multiplyScalar(Math.sin(o.strafe) * 0.8);
+      r.position.addScaledVector(dir, THREE.MathUtils.clamp(want, -1, 1) * o.speed * dt).addScaledVector(side, o.speed * 0.6 * dt);
+      s.override = null;
+      o.next -= dt;
+      if (o.next <= 0 && d < 2.4) { o.state = 'wind'; o.t = 0; o.kickType = Math.random() < 0.5 ? 'front' : 'round'; if (Math.random() < 0.4) bark(s, pick(['이얍!', '받아라!', '얍!']), 0.9); }
+      break;
+    }
+    case 'wind': s.override = foePose(o, 'wind', Math.min(1, o.t / o.windT)); r.position.addScaledVector(dir, Math.min(d - 1.0, 1.5) * dt * 0.8); if (o.t >= o.windT) { o.state = 'kick'; o.t = 0; o.landed = false; } break;
+    case 'kick':
+      s.override = foePose(o, 'kick', 1);
+      if (!o.landed && o.t > 0.08) { o.landed = true; audio.blip(); if (d < 1.95) playerHitBy(o); else showKickName('피했다!', true); }
+      if (o.t >= 0.32) { o.state = 'recover'; o.t = 0; }
+      break;
+    case 'recover': s.override = null; if (o.t >= 0.45) { o.state = 'circle'; o.next = o.gap[0] + Math.random() * (o.gap[1] - o.gap[0]); } break;
+    case 'stagger': {
+      const u = 1 - o.t / 0.45; s.override = foePose(o, 'stagger', Math.max(0, u));
+      if (o.push) r.position.addScaledVector(o.push, dt * 2.2 * Math.max(0, u));
+      if (o.t >= 0.45) { o.state = 'circle'; o.next = Math.max(o.next, 0.4); }
+      break;
+    }
+    case 'ko': { // topple backwards
+      const u = Math.min(1, o.t / 0.6);
+      s.override = { spine: [-0.3, 0, 0], thighL: [0.1, 0, -0.1], thighR: [-0.2, 0, 0.1], kneeL: [0.2, 0, 0], kneeR: [0.4, 0, 0], shoulderL: [-0.3, 0, -0.9], shoulderR: [-0.3, 0, 0.9], elbowL: [-0.3, 0, 0], elbowR: [-0.3, 0, 0] };
+      r.rotation.x = -1.42 * u * u; r.position.y = 0.1 * u;
+      if (u >= 1) { o.state = 'down'; audio.impact(); }
+      break;
+    }
+  }
+  r.position.x = THREE.MathUtils.clamp(r.position.x, C.x - H, C.x + H); r.position.z = THREE.MathUtils.clamp(r.position.z, C.z - H, C.z + H);
+}
+function toDobok(s) {
+  if (s.aim) s.setAim(false);
+  s.setOutfit('dobok'); s.setGear(false); s.override = null; s.walk = null; s.lookTarget = null;
+  s.root.rotation.x = 0; s.root.position.y = 0; s.root.visible = true;
+}
+function setKickButtons(on) {
+  const L = on ? ['돌려차기', '뒤후려', '앞차기'] : ['조준', '재장전', '사격'];
+  ['btnAim', 'btnReload', 'btnFire'].forEach((id, i) => { $(id).textContent = L[i]; });
+}
+// one bout; resolves true when the opponent is knocked down (retries after a loss)
+async function bout(cfg, idx) {
+  const D = world.dojang, C = D.center, s = cfg.s;
+  for (let attempt = 0; ; attempt++) {
+    setCine(true);
+    state.hp = 100; spar.lost = false; spar.kick = null; spar.last = null; spar.combo = false; spar.spinCd = 0;
+    toDobok(s); s.setPose('guard');
+    s.root.position.set(C.x, 0, C.z - 1.1); s.root.rotation.set(0, 0, 0);
+    minjun.root.position.set(C.x, 0, C.z + 1.1); minjun.root.rotation.set(0, Math.PI, 0); minjun.setPose('parade'); minjun.lookTarget = headPos(s);
+    sergeant.root.position.set(C.x + 2.6, 0, C.z); faceToward(sergeant, C); sergeant.setPose('handsBack'); sergeant.lookTarget = null;
+    s.setPose('parade'); s.lookTarget = minjun.bones.head;
+    shot({ from: [C.x - 3.6, 1.5, C.z + 0.4], to: [C.x - 3.2, 1.45, C.z + 0.2], lookFrom: [C.x, 1.1, C.z], lookTo: [C.x, 1.15, C.z], dur: 3, fov: 42 });
+    $('foeName').textContent = `${idx + 1}번째 상대 · ${s.p.name}`; $('foeFill').style.width = '100%';
+    if (attempt === 0) await fade(0, idx === 0 ? 0.8 : 0.5);
+    if (attempt > 0) { await fade(0, 0.6); await say('sergeant', '다시! 이번엔 집중해라, 김민준!', { speaker: sergeant, smile: 0 }); }
+    sergeant.playGesture('raiseHand', 1.2);
+    await say('sergeant', '차렷! 경례!', { speaker: sergeant, smile: 0 });
+    // bow
+    for (const f of [s, minjun]) f.override = { spine: [0.55, 0, 0], neck: [0.2, 0, 0] };
+    await wait(0.9);
+    s.override = null; minjun.override = null;
+    shot({ from: frontCam(s, 2.0, 0.4, -0.1), to: frontCam(s, 1.7, 0.3, -0.1), lookFrom: headPos(s, -0.2), dur: 2.0, fov: 38 });
+    s.setPose('guard');
+    if (cfg.taunt) { await wait(0.2); bark(s, cfg.taunt, 2.2); }
+    await say('sergeant', '준비… 시작!', { speaker: sergeant, smile: 0 });
+    // fight
+    const o = { s, hp: cfg.hp, max: cfg.hp, atk: cfg.atk, gap: cfg.gap, block: cfg.block, speed: cfg.speed, windT: cfg.windT, state: 'circle', t: 0, next: 1.2, strafe: Math.random() * 6 };
+    spar.foe = o; spar.active = true;
+    state.pos.set(C.x, 0, C.z + 1.1); state.yaw = 0; state.pitch = -0.05; state.vel.set(0, 0, 0);
+    camera.position.copy(eyeFromState()); camera.lookAt(fpLookPoint()); camera.fov = 70; camera.updateProjectionMatrix();
+    setCine(false);
+    $('hp').classList.remove('hidden'); $('foe').classList.remove('hidden');
+    setObjective(`겨루기 ${idx + 1}/3 · ${s.p.name} 쓰러뜨리기`);
+    if (idx === 0 && attempt === 0) hint(isTouch ? '<b>앞차기</b> · <b>돌려차기</b> · <b>뒤후려</b> 버튼으로 발차기 — 같은 기술만 쓰면 막힌다!' : '<kbd>좌클릭</kbd> 앞차기 · <kbd>우클릭</kbd> 돌려차기 · <kbd>E</kbd> 뒤후려차기 — 같은 기술만 쓰면 막힌다! 상대가 다리를 들면 뒤로 피하자', 10);
+    const cheer = setInterval(() => { if (state.mode === 'play') { const w = pick(spar.watchers); bark(w, pick(['민준아, 발 높여!', '돌려차기!', '피해!', '좋아, 한 번 더!', '이야, 빠르다!', '힘내라!'])); } }, 3600);
+    await until(() => o.state === 'down' || spar.lost);
+    clearInterval(cheer);
+    spar.active = false; setObjective(null); hideHint();
+    if (o.state === 'down') {
+      bark(pick(spar.watchers), pick(['와아아!', '한 방에 갔다!', '민준이 이겼다!']), 2.0);
+      await wait(1.2);
+      return true;
+    }
+    // lost: try again
+    await fade(1, 0.6);
+    hint('쓰러졌다! 숨을 고르고 다시 해 보자.', 3);
+    s.override = null;
+  }
+}
+
+async function chapter4(from = null) {
+  const D = world.buildDojang(), C = D.center;
+  saveCheckpoint(from || 'tkd');
+  await fade(1, 0.8);
+  setCine(true);
+  world.setNight(false); state.night = false; flashlight.intensity = 0;
+  boars.forEach(b => { b.state = 'hidden'; b.root.visible = false; });
+  general.root.visible = false; sq.mode = null; state.onBoarKill = null; state.shooting = false;
+  $('ammo').classList.add('hidden'); $('hp').classList.add('hidden');
+  sergeant.override = null; sergeant.root.position.y = 0; if (sergeant.aim) sergeant.setAim(false); sgtRifle.visible = false;
+  // the squad in doboks around the mat
+  const ring = [[-1.6, -2.6], [0, -2.9], [1.6, -2.6], [-3.6, 0.2], [-3.6, 1.6], [3.7, 1.8], [-1.6, 3.2], [1.6, 3.2]];
+  friends.forEach((s, i) => { toDobok(s); s.setRank('cpl'); s.root.position.set(C.x + ring[i][0], 0, C.z + ring[i][1]); faceToward(s, C); s.setPose('handsBack'); });
+  const foes = [
+    { s: friends[1], hp: 55, atk: 9, gap: [2.0, 3.2], block: 0.12, speed: 1.4, windT: 0.55, taunt: '살살 해 줘, 민준아!' },
+    { s: friends[3], hp: 75, atk: 11, gap: [1.6, 2.6], block: 0.22, speed: 1.7, windT: 0.48, taunt: '이번엔 내가 이긴다!' },
+    { s: friends[4], hp: 95, atk: 13, gap: [1.2, 2.1], block: 0.3, speed: 2.0, windT: 0.42, taunt: '부대 태권도 에이스, 한승민이다!' },
+  ];
+  spar.watchers = friends.filter(f => !foes.some(c => c.s === f));
+  toDobok(minjun); minjun.setGear(false);
+
+  if (!from) {
+    await caption('다음 날', 2.0);
+    shot({ from: [-6, 3.2, 14], to: [-4, 2.6, 12], lookFrom: [2, 1.2, 4], lookTo: [3, 1.0, 6], dur: 6, fov: 50 });
+    friends.forEach((s, i) => { s.setPose(i % 2 ? 'guard' : 'idle'); });
+    await fade(0, 1.2);
+    await caption('오늘은 업무날이다.', 2.6);
+    // warm-up on the mat
+    minjun.root.position.set(C.x - 0.8, 0, C.z + 1.6); faceToward(minjun, C); minjun.setPose('guard');
+    const practice = setInterval(() => { const s = pick(spar.watchers); s.override = { thighR: [-1.4, 0, 0.3], kneeR: [0.2, 0, 0] }; s.setPose('guard'); setTimeout(() => { s.override = null; }, 450); if (Math.random() < 0.4) bark(s, pick(['이얍!', '얍!', '하나! 둘!'])); }, 700);
+    shot({ from: frontCam(minjun, 2.2, 0.8, 0), to: frontCam(minjun, 1.5, 0.5, -0.02), lookFrom: headPos(minjun, -0.25), lookTo: headPos(minjun, -0.1), dur: 3.4, fov: 40 });
+    await caption('나는 태권도를 한다.', 2.6);
+    shot({ from: [C.x + 4.5, 2.4, C.z + 4.5], to: [C.x + 4.0, 2.2, C.z + 4.0], lookFrom: [C.x, 0.8, C.z], dur: 4, fov: 46 });
+    await caption('오늘은 겨루기 시간이다.', 2.6);
+    clearInterval(practice);
+    friends.forEach(s => { s.override = null; s.setPose('handsBack'); faceToward(s, C); });
+    sergeant.root.position.set(C.x + 2.6, 0, C.z); faceToward(sergeant, minjun.root.position); sergeant.setPose('idle'); sergeant.lookTarget = minjun.bones.head;
+    shot({ from: frontCam(sergeant, 2.0, -0.5, -0.05), to: frontCam(sergeant, 1.4, -0.35, -0.03), lookFrom: headPos(sergeant, -0.15), lookTo: headPos(sergeant, -0.05), dur: 2.6, fov: 36 });
+    await say('sergeant', '자, 겨루기 시간이다! 김민준, 앞으로!', { speaker: sergeant, smile: 0.3 });
+    minjun.setPose('parade'); faceToward(minjun, sergeant.root.position); minjun.lookTarget = headPos(sergeant);
+    shot({ from: frontCam(minjun, 1.5, 0.4, -0.02), to: frontCam(minjun, 1.2, 0.3, -0.02), lookFrom: headPos(minjun, -0.08), dur: 2.2, fov: 36 });
+    minjun.playGesture('salute', 1.8);
+    await say('player', '네! 병장 김민준!', { speaker: minjun, smile: 0.4 });
+    shot({ from: frontCam(sergeant, 1.5, -0.35, -0.03), lookFrom: headPos(sergeant, -0.05), dur: 2.0, fov: 34 });
+    sergeant.playGesture('point', 2.2);
+    await say('sergeant', '세 명을 연달아 상대한다. 앞차기, 돌려차기, 뒤후려차기… 여러 가지 발차기로 때려눕혀라!', { speaker: sergeant, smile: 0.1 });
+    await say('sergeant', '같은 기술만 쓰면 막힌다. 상대가 다리를 들면 뒤로 빠져!', { speaker: sergeant, smile: 0.1 });
+    bark(friends[0], '오, 민준이 시작한다!');
+  }
+  // ---- three bouts
+  saveCheckpoint('spar');
+  state.melee = true; setKickButtons(true);
+  for (let i = 0; i < foes.length; i++) {
+    await bout(foes[i], i);
+    if (i < foes.length - 1) {
+      setCine(true); $('foe').classList.add('hidden');
+      const f = foes[i].s;
+      shot({ from: frontCam(sergeant, 1.8, 0.5, -0.05), lookFrom: headPos(sergeant, -0.1), dur: 2.2, fov: 36 });
+      sergeant.playGesture('raiseHand', 1.4);
+      await say('sergeant', `그만! 승, 김민준! 다음!`, { speaker: sergeant, smile: 0.4 });
+      f.override = null; f.root.rotation.x = 0; f.root.position.y = 0; f.setPose('handsBack');
+      f.root.position.set(C.x + ring[friends.indexOf(f)][0], 0, C.z + ring[friends.indexOf(f)][1]); faceToward(f, C);
+      bark(f, pick(['아이고… 허리야.', '민준이 너무 세!']), 2.2);
+      await fade(1, 0.5);
+    }
+  }
+  state.melee = false; setKickButtons(false); kickVM.visible = false;
+  $('hp').classList.add('hidden'); $('foe').classList.add('hidden');
+
+  // ---- ending: "어이, 훈련해야겠다 친구!"
+  const last = foes[2].s;
+  setCine(true);
+  last.root.rotation.x = 0; last.root.position.set(C.x, 0, C.z - 1.0); last.root.rotation.y = 0;
+  last.override = { thighL: [-1.45, 0, -0.18], thighR: [-1.2, 0, 0.12], kneeL: [0.25, 0, 0], kneeR: [1.3, 0, 0], ankleL: [0.3, 0, 0], ankleR: [-0.2, 0, 0], spine: [-0.18, 0, 0], shoulderL: [0.3, 0, -0.3], shoulderR: [0.3, 0, 0.3] };
+  last.root.position.y = 0.16 - 0.98 * last.p.height; last.smile = 0;
+  minjun.root.position.set(C.x + 0.3, 0, C.z + 0.3); faceToward(minjun, last.root.position); minjun.setPose('handOnHip'); minjun.lookTarget = headPos(last, -0.5);
+  last.lookTarget = minjun.bones.head;
+  sergeant.root.position.set(C.x + 2.6, 0, C.z); faceToward(sergeant, C);
+  shot({ from: [C.x - 2.4, 1.3, C.z + 0.6], to: [C.x - 2.1, 1.25, C.z + 0.4], lookFrom: [C.x + 0.1, 0.8, C.z - 0.3], dur: 3, fov: 40 });
+  await fade(0, 0.8);
+  sergeant.playGesture('raiseHand', 1.6);
+  await say('sergeant', '그만! 3연승, 김민준!', { speaker: sergeant, smile: 0.6 });
+  bark(friends[0], '와아아아!', 2.2); setTimeout(() => bark(friends[5], '병장님 최고!', 2.2), 600);
+  shot({ from: frontCam(minjun, 1.6, 0.45, -0.05), to: frontCam(minjun, 1.25, 0.35, -0.05), lookFrom: headPos(minjun, -0.1), lookTo: headPos(minjun, -0.05), dur: 3, fov: 36 });
+  minjun.playGesture('thumbsUp', 2.4);
+  await say('player', '어이, 훈련해야겠다 친구!', { speaker: minjun, smile: 1 });
+  shot({ from: [C.x - 0.8, 0.9, C.z + 0.5], to: [C.x - 0.7, 0.85, C.z + 0.3], lookFrom: headPos(last, -0.05), dur: 2.4, fov: 36 });
+  bark(last, '으윽… 다음엔 꼭 이긴다!', 2.6);
+  await wait(2.2);
+  friends.forEach((s, i) => { if (s !== last) setTimeout(() => s.playGesture(i % 2 ? 'clap' : 'raiseHand', 2), i * 100); });
+  bark(friends[2], '하하하! 승민이 완전 졌네!', 2.4);
+  await wait(2.4);
+}
+
 function onRangeComplete() { hint(`명중! 과녁 ${state.targets.length}개 모두 쓰러뜨렸다.`, 3); setObjective(null); if (state.onRange) state.onRange(); }
 function until(fn) { return new Promise(res => { const ch = () => fn() ? res() : requestAnimationFrame(ch); ch(); }); }
 
@@ -1494,7 +1803,7 @@ function frame() {
   sergeant.update(dt); if (minjun.root.visible) minjun.update(dt);
   for (const n of friends) if (n.root.visible) { updateWalk(n, dt); n.update(dt); }
   if (general.root.visible) { updateWalk(general, dt); general.update(dt); }
-  updateSquad(dt); updateDebris(dt);
+  updateSquad(dt); updateDebris(dt); updateSpar(dt);
   updateAnims(dt);
   for (const b of boars) b.update(dt, BOAR_BOUNDS);
   updateDialog(dt);
@@ -1541,4 +1850,4 @@ function start(from = null) {
 $('fade').style.opacity = 0;
 
 // debug / testing hooks
-window.__game = { boars, friends, general, pu, sq, examStage, get exam() { return world.exam; }, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };
+window.__game = { boars, spar, kick, friends, general, pu, sq, examStage, get exam() { return world.exam; }, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };

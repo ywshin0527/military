@@ -25,6 +25,8 @@ Add `?webgl` to the address to force the WebGL2 renderer.
 | R | Reload |
 | Space / click | Advance dialogue |
 
+Taekwondo sparring (chapter 4): **left click** 앞차기 (front kick), **right click** 돌려차기 (roundhouse), **E** 뒤후려차기 (spinning hook, short cooldown). On touch: the 앞차기 / 돌려차기 / 뒤후려 buttons.
+
 ## Story (current scope)
 
 1. Cutscene: 06:00 reveille in the barracks room. The bugle sounds, the lights flicker on, and Kim Minjun wakes up, sits up, stretches and gets out of bed ("아침이다." / "나는 이등병, 이름은 김민준이다."). Then he steps out into the morning at the base.
@@ -47,11 +49,14 @@ Add `?webgl` to the address to force the WebGL2 renderer.
     - Move to the firing line and hit 10 targets.
     - The pen door opens and 10 boars charge at once. Eight squadmates fight alongside you: they aim at and shoot the boars, and their kills count too.
     - Ad-libs pop up throughout ("멧돼지다!!", "쏴! 쏴!", "민준아, 조심해!", "잡았다!" …).
-16. Cutscene: "어이, 거기! 진급시켜라!" / "넵!!" → promoted to 병장 (sergeant). "하... 힘들다." "하지만 병장이 되었다." Your friends are promoted to 상병 too ("내 친구들도 승급했다.") → TO BE CONTINUED
+16. Cutscene: "어이, 거기! 진급시켜라!" / "넵!!" → promoted to 병장 (sergeant). "하... 힘들다." "하지만 병장이 되었다." Your friends are promoted to 상병 too ("내 친구들도 승급했다.")
+17. Next day: "오늘은 업무날이다. 나는 태권도를 한다. 오늘은 겨루기 시간이다." Everyone changes into doboks at the outdoor mat and warms up.
+18. Sparring: three bouts in a row (이도윤 → 정우진 → 부대 에이스 한승민), each opponent faster, harder-hitting and better at blocking. Mix 앞차기, 돌려차기 and 뒤후려차기: repeating the same kick gets blocked, switching kicks adds a combo bonus, and you should step back when the opponent lifts a leg. Lose and the bout restarts.
+19. Ending: "그만! 3연승, 김민준!" → "어이, 훈련해야겠다 친구!" → TO BE CONTINUED
 
-Progress is saved at each gameplay checkpoint (walk to the sergeant, firing range, night, boar herd, exam morning, push-ups, boar rush) in the browser; the title screen then shows a **이어하기 (Continue)** button.
+Progress is saved at each gameplay checkpoint (walk to the sergeant, firing range, night, boar herd, exam morning, push-ups, boar rush, taekwondo, sparring) in the browser; the title screen then shows a **이어하기 (Continue)** button.
 
-Debug: add `?night` to the URL to jump straight to the night mission, or `?day3` to jump to the promotion exam.
+Debug: add `?night` to the URL to jump straight to the night mission, `?day3` to jump to the promotion exam, or `?tkd` to jump to the taekwondo sparring day.
 
 ## Structure
 
