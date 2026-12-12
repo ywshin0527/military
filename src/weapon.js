@@ -310,3 +310,49 @@ export function buildCasing() {
   c.castShadow = false;
   return c;
 }
+
+// Third-person copy of a rifle with its ~75 part meshes merged into one mesh per material.
+// Same local coordinates, so holdRifleHands' grip points still fit. Keeps userData.muzzle.
+export function buildRifleLite() {
+  const src = buildRifle();
+  const out = mergeByMaterial(src); out.name = 'rifle-lite';
+  const inv = new THREE.Matrix4().copy(src.matrixWorld).invert();
+  const muzzle = new THREE.Object3D();
+  muzzle.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, src.userData.muzzle.matrixWorld));
+  out.add(muzzle); out.userData.muzzle = muzzle;
+  return out;
+}
+// Bake a static group of meshes into one mesh per material (fewer draw calls). Local coordinates are kept.
+export function mergeByMaterial(src) {
+  src.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(src.matrixWorld).invert();
+  const groups = new Map();
+  src.traverse(o => {
+    if (!o.isMesh || !o.visible) return;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!groups.has(o.material)) groups.set(o.material, []);
+    groups.get(o.material).push(g);
+  });
+  const out = new THREE.Group();
+  for (const [mat, list] of groups) {
+    const n = list.reduce((s, g) => s + g.attributes.position.count, 0);
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    let k = 0;
+    for (const g of list) {
+      const c = g.attributes.position.count;
+      pos.set(g.attributes.position.array, k * 3); nor.set(g.attributes.normal.array, k * 3);
+      if (g.attributes.uv) uv.set(g.attributes.uv.array.subarray(0, c * 2), k * 2);
+      k += c; g.dispose();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; out.add(m);
+  }
+  out.position.copy(src.position); out.quaternion.copy(src.quaternion); out.scale.copy(src.scale);
+  return out;
+}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld, LAYOUT } from './world.js';
 import { Soldier, uniformMaterial } from './human.js';
-import { buildRifle, buildViewmodelArms, buildCasing, buildMagazine } from './weapon.js';
+import { buildRifle, buildRifleLite, buildViewmodelArms, buildCasing, buildMagazine } from './weapon.js';
 import { radialSprite, bulletHoleTexture, rankPatch } from './textures.js';
 import { Boar } from './boar.js';
 import { Audio } from './audio.js';
@@ -16,8 +16,8 @@ const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoi
 if (isTouch) document.body.classList.add('touch');
 
 // ------------------------------------------------------------------ renderer
-const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true, forceWebGL: new URLSearchParams(location.search).has('webgl') });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
+const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.25 : 1.75));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
@@ -37,7 +37,7 @@ const backendName = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2 (WebGP
 $('gpu').textContent = 'RENDERER · ' + backendName;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.02, 4000);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 1500); // tight near/far = enough depth precision on every GPU (no z-fighting flicker)
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 // soft fill light that travels with the camera in cutscenes (portrait lighting for faces)
@@ -52,6 +52,8 @@ addEventListener('resize', () => {
 
 const audio = new Audio();
 const world = buildWorld(scene, renderer, { lite: isTouch });
+world.sun.shadow.autoUpdate = false; world.sun.shadow.needsUpdate = true;
+let shadowFrame = 0;
 const raycastBlock = o => { o.traverse(c => { c.raycast = () => {}; }); };
 scene.traverse(o => { if (o.isInstancedMesh && o.material.alphaTest) o.raycast = () => {}; });
 scene.children.filter(o => o.constructor.name === 'SkyMesh' || o.isSkyMesh).forEach(raycastBlock);
@@ -71,7 +73,7 @@ const minjun = new Soldier({
   name: '김민준', rank: 'private', skin: 0xf3cdb2, blush: 0xeea395, blushAmt: 0.18, lips: 0xc97f76, hair: 0x120d0b,
   iris: '#47291a', eyeSize: 1.1, jaw: 0.5, browAngle: 0.1, browThick: 0.95, lash: 1.2, build: 0.96, height: 0.99,
 });
-minjun.holdRifle(buildRifle());
+minjun.holdRifle(buildRifleLite());
 minjun.setPose('idle');
 minjun.root.visible = false;
 scene.add(minjun.root);
@@ -126,7 +128,7 @@ flashlight.position.set(0.12, -0.08, 0); camera.add(flashlight);
 flashlight.target.position.set(0.05, -0.15, -6); camera.add(flashlight.target);
 
 // sergeant's rifle for the night (held in both hands) + its muzzle flash
-const sgtRifle = buildRifle(); sgtRifle.visible = false;
+const sgtRifle = buildRifleLite(); sgtRifle.visible = false;
 const sgtFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
 sgtFlash.scale.setScalar(0.35); sgtFlash.visible = false; sgtRifle.userData.muzzle.add(sgtFlash);
 const sgtFlashLight = new THREE.PointLight(0xffb060, 0, 9, 1.5); sgtRifle.userData.muzzle.add(sgtFlashLight);
@@ -1069,7 +1071,7 @@ const NPC_FLASH = new THREE.SpriteMaterial({ map: flashTex, blending: THREE.Addi
 friends.forEach(s => { s.root.rotation.order = 'YXZ'; });
 function armed(s, on) {
   if (!s.handRifle) {
-    const r = buildRifle(); s.holdRifleHands(r);
+    const r = buildRifleLite(); s.holdRifleHands(r);
     const f = new THREE.Sprite(NPC_FLASH); f.scale.setScalar(0.32); f.visible = false; r.userData.muzzle.add(f); s.flash = f;
   }
   s.setAim(on);
@@ -1489,15 +1491,17 @@ function frame() {
   else if (state.mode === 'pushup') updatePushup(dt);
   else updateCam(dt);
   updateWalk(minjun, dt); updateWalk(sergeant, dt);
-  sergeant.update(dt); minjun.update(dt);
-  for (const n of friends) { updateWalk(n, dt); n.update(dt); }
-  updateWalk(general, dt); general.update(dt);
+  sergeant.update(dt); if (minjun.root.visible) minjun.update(dt);
+  for (const n of friends) if (n.root.visible) { updateWalk(n, dt); n.update(dt); }
+  if (general.root.visible) { updateWalk(general, dt); general.update(dt); }
   updateSquad(dt); updateDebris(dt);
   updateAnims(dt);
   for (const b of boars) b.update(dt, BOAR_BOUNDS);
   updateDialog(dt);
   updateFx(dt);
   updateHUD();
+  // shadows are the most expensive pass: refresh them every 2nd frame (3rd on phones)
+  if (++shadowFrame % (isTouch ? 3 : 2) === 0) world.sun.shadow.needsUpdate = true;
   renderer.render(scene, camera);
 }
 

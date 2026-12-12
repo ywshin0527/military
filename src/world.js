@@ -47,7 +47,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
 
   // ---- Sky & light (morning sun, low east) ----
   const sky = new SkyMesh();
-  sky.scale.setScalar(3000);
+  sky.scale.setScalar(1600); // box corners (~1386) stay inside the camera far plane (1500)
   sky.turbidity.value = 3.2;
   sky.rayleigh.value = 1.4;
   sky.mieCoefficient.value = 0.006;

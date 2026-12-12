@@ -1,7 +1,7 @@
 // Procedural soldier character with a simple bone rig and facial animation.
 import * as THREE from 'three';
 import { camoTexture, fabricBump, rankPatch, textLabel } from './textures.js';
-import { buildHand } from './weapon.js';
+import { buildHand, mergeByMaterial } from './weapon.js';
 import { FacePainter, FACE_BOX } from './face.js';
 
 const SHARED = {};
@@ -33,7 +33,7 @@ function mesh(geo, mat, cast = true) {
 // sculpted straight into the mesh (seamless), plus vertex-colour make-up (blush, lips tint).
 const G2 = (x, s) => Math.exp(-(x * x) / (2 * s * s));
 function headGeometry(p) {
-  const g = new THREE.SphereGeometry(0.1, 160, 128);
+  const g = new THREE.SphereGeometry(0.1, 80, 60); // ~9.6k tris (was 40k per head: the main cost with a full squad on screen)
   const pos = g.attributes.position;
   const col = new Float32Array(pos.count * 3);
   const base = new THREE.Color(p.skin);
@@ -268,7 +268,7 @@ export class Soldier {
       const fo = limbMesh(0.22, 0.05, 0.04, camo); el.add(fo);
       const cuff = mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.03, 16), camo); cuff.position.y = -0.235; el.add(cuff);
       const wr = B['wrist' + side] = new THREE.Group(); wr.position.y = -0.255; el.add(wr);
-      const hand = buildHand(skin, { curl: [0.5, 0.4, 0.3], base: 0.15, thumb: 0.4, left: s < 0 });
+      const hand = mergeByMaterial(buildHand(skin, { curl: [0.5, 0.4, 0.3], base: 0.15, thumb: 0.4, left: s < 0 }));
       hand.scale.setScalar(1.05); hand.rotation.y = s * Math.PI / 2; wr.add(hand);
       B['hand' + side] = hand;
       sh.rotation.z = s * 0.08;
