@@ -38,11 +38,20 @@ Add `?webgl` to the address to force the WebGL2 renderer.
 9. **Gameplay**: shoot the charging wild boar. Boars have lots of HP (10, headshots count double) and ram you if they reach you, so sidestep and shoot.
 10. Cutscene: another boar rams the master sergeant ("악!" / "괜찮으십니까?!"), then "두두두두두!"
 11. **Gameplay**: take down the rest of the herd (3 boars).
-12. Cutscene: "잘했다, 김민준. 오늘부터 너는 상병이다." → promoted to 상병 (corporal). "충성!" → TO BE CONTINUED
+12. Cutscene: "잘했다, 김민준. 오늘부터 너는 상병이다." → promoted to 상병 (corporal). "충성!"
+13. Next day: "「 전체 기상!!! 」" and a whistle. Everybody in the unit heads out of the barracks ("군대에 있는 모두가 나간다." / "오늘은 시험 치는 날이다.").
+14. **Gameplay**: walk out to your spot in the formation. The marshal (원수 강대한) briefs the promotion exam from the podium: "다들 잘 들어!! 진급 시험이다. 팔굽혀펴기 10회를 한 뒤, 게이트를 부수고, 과녁 10개를 맞혀라. 문을 열면 멧돼지 10마리가 한꺼번에 덮칠 것이다! 알겠느냐?!" Everyone answers "네!!! 알겠습니다!!".
+15. **Gameplay**: the exam (not hard).
+    - 10 push-ups: press Space, left-click or the fire button for each rep. Your squadmates count along.
+    - Shoot the wooden gate until it breaks.
+    - Move to the firing line and hit 10 targets.
+    - The pen door opens and 10 boars charge at once. Eight squadmates fight alongside you: they aim at and shoot the boars, and their kills count too.
+    - Ad-libs pop up throughout ("멧돼지다!!", "쏴! 쏴!", "민준아, 조심해!", "잡았다!" …).
+16. Cutscene: "어이, 거기! 진급시켜라!" / "넵!!" → promoted to 병장 (sergeant). "하... 힘들다." "하지만 병장이 되었다." Your friends are promoted to 상병 too ("내 친구들도 승급했다.") → TO BE CONTINUED
 
-Progress is saved at each gameplay checkpoint (walk to the sergeant, firing range, night, boar herd) in the browser; the title screen then shows a **이어하기 (Continue)** button.
+Progress is saved at each gameplay checkpoint (walk to the sergeant, firing range, night, boar herd, exam morning, push-ups, boar rush) in the browser; the title screen then shows a **이어하기 (Continue)** button.
 
-Debug: add `?night` to the URL to jump straight to the night mission.
+Debug: add `?night` to the URL to jump straight to the night mission, or `?day3` to jump to the promotion exam.
 
 ## Structure
 

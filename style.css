@@ -149,3 +149,14 @@ body.touch #hp { top: 64px; left: 12px; width: 150px; }
 #continueBtn.hidden { display: none; }
 #toTitle { margin-top: 22px; font: inherit; font-size: 15px; letter-spacing: .2em; padding: 10px 30px; border: 1px solid #c8d69a; background: rgba(200,214,154,.12); color: #e9efd0; cursor: pointer; pointer-events: auto; }
 #endcard { pointer-events: auto; }
+
+/* ad-lib shouts from the squad */
+#barks { position: fixed; left: 22px; top: 38%; display: flex; flex-direction: column; gap: 6px; pointer-events: none; z-index: 22; }
+.bark { background: rgba(10, 14, 8, 0.62); color: #f3f0e2; padding: 6px 12px 6px 10px; border-left: 3px solid #d8b04a; border-radius: 4px;
+  font: 600 15px/1.35 "Noto Sans KR", sans-serif; max-width: 340px; animation: barkIn .18s ease-out; transition: opacity .4s, transform .4s; }
+.bark b { color: #d8b04a; margin-right: 8px; font-size: 12px; letter-spacing: .5px; }
+.bark.out { opacity: 0; transform: translateX(-12px); }
+@keyframes barkIn { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+body.pushup #crosshair { display: none; }
+body.cine #barks { left: 50%; transform: translateX(-50%); top: 14vh; align-items: center; }
+@media (max-width: 700px) { .bark { font-size: 13px; } #barks { top: 30%; left: 10px; } }

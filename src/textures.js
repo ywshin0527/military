@@ -235,6 +235,12 @@ export function rankPatch(rank) {
     g.fillRect(28, 42, 72, 14); g.fillRect(28, 72, 72, 14);
   } else if (rank === 'cpl') { // 상병: three bars
     g.fillRect(28, 32, 72, 12); g.fillRect(28, 58, 72, 12); g.fillRect(28, 84, 72, 12);
+  } else if (rank === 'sgt') { // 병장: four bars
+    g.fillRect(28, 24, 72, 11); g.fillRect(28, 47, 72, 11); g.fillRect(28, 70, 72, 11); g.fillRect(28, 93, 72, 11);
+  } else if (rank === 'gen') { // 원수: five stars
+    g.fillStyle = '#e8c84a';
+    const star = (cx, cy, r) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); g.fill(); };
+    star(64, 34, 17); star(36, 62, 15); star(92, 62, 15); star(44, 96, 15); star(84, 96, 15);
   } else if (rank === 'msg') { // 상사: chevron + 3 bars style
     g.beginPath(); g.moveTo(20, 46); g.lineTo(64, 20); g.lineTo(108, 46); g.lineTo(108, 60); g.lineTo(64, 34); g.lineTo(20, 60); g.fill();
     g.fillRect(28, 66, 72, 10); g.fillRect(28, 82, 72, 10); g.fillRect(28, 98, 72, 10);

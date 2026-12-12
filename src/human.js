@@ -195,7 +195,7 @@ function torsoGeometry(p) {
   const pts = [];
   const prof = [[0.0, 0.165], [0.05, 0.168], [0.15, 0.16], [0.25, 0.175], [0.34, 0.198], [0.42, 0.2], [0.47, 0.17], [0.51, 0.1], [0.53, 0.0]];
   for (const [y, r] of prof) pts.push(new THREE.Vector2(r * p.build, y));
-  const g = new THREE.LatheGeometry(pts.reverse(), 40);
+  const g = new THREE.LatheGeometry(pts, 40);
   g.scale(1.0, 1, 0.62);
   g.computeVertexNormals();
   return g;
@@ -342,9 +342,12 @@ export class Soldier {
     g.add(rifle); this.bones.chest.add(g);
     this.handRifle = rifle;
     this.aim = { group: g, grip: new THREE.Vector3(0.012, -0.16, 0.2), guard: new THREE.Vector3(-0.01, -0.09, -0.24) };
+    this.aimOn = true;
     this.setPose('rifle');
     return rifle;
   }
+  // raise / lower the hand-held rifle (hidden when lowered, e.g. during push-ups)
+  setAim(on) { if (!this.aim) return; this.aimOn = on; this.aim.group.visible = on; this.setPose(on ? 'rifle' : 'idle'); }
   _armIK(side, T) {
     const s = side === 'R' ? 1 : -1;
     const sh = this.bones['shoulder' + side], el = this.bones['elbow' + side], wr = this.bones['wrist' + side];
@@ -476,7 +479,7 @@ export class Soldier {
     if (this.walkSpeed > 0.01) this.walkPhase += dt * 7.5 * Math.min(1.4, this.walkSpeed + 0.3);
     const b = this._basePose(time);
     if (this.override) Object.assign(b, this.override); // scripted bone angles (e.g. getting out of bed)
-    if (this.aim) { b.spine = [b.spine[0], 0.4, 0]; b.chest = [b.chest[0], 0.35, 0]; b.neck = [0, -0.35, 0]; b.head = [0.06, -0.38, 0]; }
+    if (this.aim && this.aimOn) { b.spine = [b.spine[0], 0.4, 0]; b.chest = [b.chest[0], 0.35, 0]; b.neck = [0, -0.35, 0]; b.head = [0.06, -0.38, 0]; }
     this._gesturePose(b, time);
     // smooth towards targets
     const k = 1 - Math.exp(-dt * 14);
@@ -486,7 +489,7 @@ export class Soldier {
       bone.rotation.y += (b[name][1] - bone.rotation.y) * k;
       bone.rotation.z += (b[name][2] - bone.rotation.z) * k;
     }
-    if (this.aim) {
+    if (this.aim && this.aimOn) {
       const g = this.aim.group, r = this.handRifle;
       g.updateMatrix(); r.updateMatrix();
       const toChest = p => p.clone().applyMatrix4(r.matrix).applyMatrix4(g.matrix);

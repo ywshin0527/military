@@ -17,6 +17,7 @@ export const LAYOUT = {
     new THREE.Vector3(-3.2, 0, -20), new THREE.Vector3(0.4, 0, -25), new THREE.Vector3(3.6, 0, -30),
     new THREE.Vector3(-4.3, 0, -14.5), new THREE.Vector3(4.6, 0, -17),
     new THREE.Vector3(1.2, 0, -16), new THREE.Vector3(-2.2, 0, -31), new THREE.Vector3(-0.7, 0, -21.5), new THREE.Vector3(2.9, 0, -23),
+    new THREE.Vector3(-4.6, 0, -26), // 10th: only used in the promotion exam
   ],
   bounds: { minX: -22, maxX: 22, minZ: -12, maxZ: 13.2 },
 };
@@ -332,6 +333,56 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
     lampLights.forEach(l => { l.intensity = on ? 14 : 0; });
     bulbMat.emissiveIntensity = on ? 3 : 0;
     glass.emissiveIntensity = on ? 0.9 : 0;
+  };
+
+
+  // ---- Promotion exam course (built on demand for chapter 3) ----
+  world.buildExam = () => {
+    if (world.exam) return world.exam;
+    const g = new THREE.Group(); scene.add(g);
+    const woodC = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.85, map: grimeTexture(81, 256, 0.55, 1.0, 20) });
+    const woodD = new THREE.MeshStandardMaterial({ color: 0x5e4329, roughness: 0.9, map: grimeTexture(82, 256, 0.5, 1.0, 24) });
+    const FZ = -2.2;
+    // fence across the base, with a gap for the gate
+    const segs = [[-21, -1.45], [1.45, 21]];
+    for (const [x0, x1] of segs) {
+      for (let x = x0; x <= x1 + 0.01; x += 2.5) { const post = m(new THREE.BoxGeometry(0.12, 1.3, 0.12), woodD); post.position.set(x, 0.65, FZ); g.add(post); }
+      for (const y of [0.45, 0.95]) { const rail = m(new THREE.BoxGeometry(x1 - x0, 0.1, 0.05), woodC); rail.position.set((x0 + x1) / 2, y, FZ); g.add(rail); }
+      world.colliders.push({ type: 'box', minX: x0, maxX: x1, minZ: FZ - 0.15, maxZ: FZ + 0.15, exam: true });
+    }
+    // the breakable gate: planks + X brace between two heavy posts
+    for (const sx of [-1.45, 1.45]) { const p = m(new THREE.BoxGeometry(0.18, 2.0, 0.18), woodD); p.position.set(sx, 1.0, FZ); g.add(p); }
+    const gate = { planks: [], hp: 8, broken: false, collider: { type: 'box', minX: -1.45, maxX: 1.45, minZ: FZ - 0.18, maxZ: FZ + 0.18, exam: true } };
+    world.colliders.push(gate.collider);
+    const gg = new THREE.Group(); gg.position.set(0, 0, FZ); g.add(gg); gate.group = gg;
+    for (let i = 0; i < 6; i++) { const pl = m(new THREE.BoxGeometry(2.7, 0.2, 0.06), i % 2 ? woodC : woodD); pl.position.set(0, 0.25 + i * 0.27, 0); pl.rotation.z = (Math.random() - 0.5) * 0.04; gg.add(pl); gate.planks.push(pl); }
+    for (const sgn of [-1, 1]) { const br = m(new THREE.BoxGeometry(3.1, 0.16, 0.05), woodD); br.position.set(0, 0.95, 0.06); br.rotation.z = sgn * 0.5; gg.add(br); gate.planks.push(br); }
+    gg.traverse(o => { if (o.isMesh) o.userData.gate = gate; });
+    const sign = m(new THREE.PlaneGeometry(1.6, 0.42), new THREE.MeshStandardMaterial({ map: textLabel('진급 시험장', { w: 512, h: 134, bg: '#f2e2a8', fg: '#2a2010', font: 'bold 76px "Noto Sans KR",sans-serif', border: '#5e4329' }), roughness: 0.7 }), false);
+    sign.position.set(0, 2.2, FZ + 0.1); g.add(sign);
+    // boar pen with a swinging door on its west side
+    const PX0 = 15.5, PX1 = 20.5, PZ0 = -8.8, PZ1 = -3.4;
+    const wall = (x0, z0, x1, z1) => {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const w = m(new THREE.BoxGeometry(len, 1.5, 0.1), woodC); w.position.set((x0 + x1) / 2, 0.75, (z0 + z1) / 2); w.rotation.y = -Math.atan2(z1 - z0, x1 - x0); g.add(w);
+      world.colliders.push({ type: 'box', minX: Math.min(x0, x1) - 0.06, maxX: Math.max(x0, x1) + 0.06, minZ: Math.min(z0, z1) - 0.06, maxZ: Math.max(z0, z1) + 0.06, exam: true });
+    };
+    wall(PX0, PZ0, PX1, PZ0); wall(PX0, PZ1, PX1, PZ1); wall(PX1, PZ0, PX1, PZ1);
+    wall(PX0, PZ0, PX0, -7.25); wall(PX0, -4.95, PX0, PZ1);
+    const doorPivot = new THREE.Group(); doorPivot.position.set(PX0, 0, -4.95); g.add(doorPivot);
+    const door = m(new THREE.BoxGeometry(0.12, 1.6, 2.3), woodD); door.position.set(0, 0.8, -1.15); doorPivot.add(door);
+    for (const y of [0.4, 1.2]) { const band = m(new THREE.BoxGeometry(0.14, 0.08, 2.3), new THREE.MeshStandardMaterial({ color: 0x2a2a28, metalness: 0.7, roughness: 0.4 })); band.position.set(0, y, -1.15); doorPivot.add(band); }
+    const doorCollider = { type: 'box', minX: PX0 - 0.08, maxX: PX0 + 0.08, minZ: -7.25, maxZ: -4.95, exam: true };
+    world.colliders.push(doorCollider);
+    const penSign = m(new THREE.PlaneGeometry(1.2, 0.36), new THREE.MeshStandardMaterial({ map: textLabel('위험! 멧돼지', { w: 384, h: 115, bg: '#c0392b', fg: '#fff', font: 'bold 60px "Noto Sans KR",sans-serif' }) }), false);
+    penSign.position.set(PX0 - 0.07, 1.25, -3.95); penSign.rotation.y = -Math.PI / 2; g.add(penSign);
+    // podium for the marshal
+    const pod = m(new THREE.BoxGeometry(1.8, 0.35, 1.3), new THREE.MeshStandardMaterial({ color: 0x5b6a4c, roughness: 0.7 })); pod.position.set(-5, 0.175, -0.45); g.add(pod);
+    const podFront = m(new THREE.PlaneGeometry(1.4, 0.24), new THREE.MeshStandardMaterial({ map: textLabel('충 성', { w: 256, h: 44, bg: '#2c4a2a', fg: '#f6f2e2', font: 'bold 30px "Noto Sans KR",sans-serif' }) }), false);
+    podFront.position.set(-5, 0.19, 0.205); g.add(podFront);
+    world.colliders.push({ type: 'box', minX: -5.9, maxX: -4.1, minZ: -1.1, maxZ: 0.2, exam: true });
+    world.exam = { group: g, gate, doorPivot, doorCollider, fenceZ: FZ, pen: { x0: PX0, x1: PX1, z0: PZ0, z1: PZ1, doorZ: -6.1 } };
+    return world.exam;
   };
 
   // ---- Flagpole with Taegukgi ----

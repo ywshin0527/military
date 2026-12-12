@@ -112,6 +112,30 @@ export class Audio {
       o.connect(g).connect(this.master); o.start(t); o.stop(t + d + 0.3); t += d;
     }
   }
+  // referee whistle (호루라기): shrill tone with a fast pea trill
+  whistle(dur = 1.1, n = 2) {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    for (let k = 0; k < n; k++) {
+      const t = c.currentTime + k * (dur + 0.18), d = k === n - 1 ? dur * 1.3 : dur;
+      const o = c.createOscillator(); o.type = 'square'; o.frequency.value = 2650;
+      const lfo = c.createOscillator(); lfo.frequency.value = 32; const lg = c.createGain(); lg.gain.value = 160; lfo.connect(lg).connect(o.frequency);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2700; bp.Q.value = 3;
+      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.22, t + 0.03); g.gain.setValueAtTime(0.22, t + d - 0.06); g.gain.linearRampToValueAtTime(0, t + d);
+      o.connect(bp).connect(g).connect(this.master); o.start(t); o.stop(t + d + 0.02); lfo.start(t); lfo.stop(t + d + 0.02);
+    }
+  }
+  woodHit() { this._tick(700 + Math.random() * 300, 0.12, 0.6); this._tick(180, 0.1, 0.4); }
+  woodBreak() { for (let i = 0; i < 5; i++) setTimeout(() => this._tick(300 + Math.random() * 900, 0.18, 0.7), i * 55); }
+  doorCreak() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(140, t); o.frequency.linearRampToValueAtTime(220, t + 0.8);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 6;
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.15, t + 0.1); g.gain.linearRampToValueAtTime(0, t + 0.9);
+    o.connect(bp).connect(g).connect(this.master); o.start(t); o.stop(t + 1);
+    setTimeout(() => this._tick(160, 0.25, 0.8), 850);
+  }
   // bugle wake-up call (기상나팔) – simple brass synth
   reveille() {
     if (!this.ctx) return;

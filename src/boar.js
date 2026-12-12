@@ -142,6 +142,11 @@ export class Boar {
         if (this.state === 'recover') this.recoverT = 0;
       }
     }
+    // slide around soldiers instead of running through them
+    if (this.obstacles) for (const o of this.obstacles) {
+      const dx = r.position.x - o.x, dz = r.position.z - o.z, d = Math.hypot(dx, dz);
+      if (d < 0.8 && d > 1e-4) { r.position.x = o.x + dx / d * 0.8; r.position.z = o.z + dz / d * 0.8; }
+    }
     r.rotation.y = this.yaw;
     // gallop
     const k = Math.min(1, this.speed / 4);
