@@ -16,7 +16,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoi
 if (isTouch) document.body.classList.add('touch');
 
 // ------------------------------------------------------------------ renderer
-const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') });
+const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true, forceWebGL: new URLSearchParams(location.search).has('webgl') });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;

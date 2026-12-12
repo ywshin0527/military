@@ -226,10 +226,10 @@ export class Soldier {
     // torso
     const torso = mesh(torsoGeometry(p), camo); torso.position.y = 0.0; chest.add(torso);
     // pelvis / trousers top
-    const pelvisG = new THREE.SphereGeometry(0.16 * p.build, 28, 16, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.4);
-    pelvisG.scale(1, 0.9, 0.68);
+    const pelvisG = new THREE.SphereGeometry(0.155 * p.build, 28, 16, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.4);
+    pelvisG.scale(1, 0.9, 0.6); // stays just inside the jacket hem and the belt (no coplanar overlap = no z-fighting)
     const pelvis = mesh(pelvisG, camo); pelvis.position.y = 0.05; hips.add(pelvis);
-    const beltM = mesh(new THREE.CylinderGeometry(0.163 * p.build, 0.163 * p.build, 0.04, 36, 1, true), belt);
+    const beltM = mesh(new THREE.CylinderGeometry(0.172 * p.build, 0.172 * p.build, 0.04, 36, 1, true), belt);
     beltM.scale.z = 0.66; beltM.position.y = 0.03; hips.add(beltM);
     const buckle = mesh(new THREE.BoxGeometry(0.05, 0.035, 0.01), new THREE.MeshStandardMaterial({ color: 0x3a3a30, metalness: 0.7, roughness: 0.4 }));
     buckle.position.set(0, 0.03, 0.11 * p.build); hips.add(buckle);
