@@ -18,27 +18,34 @@ export class Audio {
     const s = this.ctx.createBufferSource(); s.buffer = this.noise;
     s.start(this.ctx.currentTime, Math.random() * 1.5, dur); return s;
   }
-  gunshot() {
+  // vol < 1: farther away (quieter and muffled)
+  gunshot(vol = 1) {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime;
+    let out = this.master;
+    if (vol < 1) {
+      out = c.createGain(); out.gain.value = vol;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900 + vol * 2500;
+      out.connect(lp).connect(out);
+    }
     // crack
     const n = this._src(0.5);
     const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
     const g = c.createGain(); g.gain.setValueAtTime(1.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-    n.connect(hp).connect(g).connect(this.master);
+    n.connect(hp).connect(g).connect(out);
     // body boom
     const n2 = this._src(0.8);
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(1800, t); lp.frequency.exponentialRampToValueAtTime(120, t + 0.4);
     const g2 = c.createGain(); g2.gain.setValueAtTime(1.6, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
-    n2.connect(lp).connect(g2).connect(this.master);
+    n2.connect(lp).connect(g2).connect(out);
     const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.2);
     const og = c.createGain(); og.gain.setValueAtTime(1.0, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-    o.connect(og).connect(this.master); o.start(t); o.stop(t + 0.3);
+    o.connect(og).connect(out); o.start(t); o.stop(t + 0.3);
     // echo from the berm / hills
     const n3 = this._src(1.2);
     const bp = c.createBiquadFilter(); bp.type = 'lowpass'; bp.frequency.value = 500;
     const g3 = c.createGain(); g3.gain.setValueAtTime(0, t); g3.gain.linearRampToValueAtTime(0.25, t + 0.12); g3.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
-    n3.connect(bp).connect(g3).connect(this.master);
+    n3.connect(bp).connect(g3).connect(out);
   }
   click() { this._tick(2400, 0.05, 0.35); }
   _tick(f, d, v) {
@@ -60,6 +67,51 @@ export class Audio {
   casing() { setTimeout(() => { this._tick(5200, 0.04, 0.12); setTimeout(() => this._tick(6100, 0.03, 0.07), 90); }, 380); }
   step() { this._tick(420 + Math.random() * 200, 0.09, 0.16); }
   reload() { this._tick(1600, 0.06, 0.4); setTimeout(() => this._tick(900, 0.08, 0.5), 650); setTimeout(() => this._tick(2000, 0.06, 0.5), 1050); }
+  // automatic burst ("두두두두")
+  burst(n = 5, vol = 0.5, gap = 0.1) { for (let i = 0; i < n; i++) setTimeout(() => this.gunshot(vol * (0.85 + Math.random() * 0.3)), i * gap * 1000); }
+  // boar growl ("크르르르"): low grunt with fast tremolo
+  growl(dur = 1.4, vol = 0.6) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(95, t); o.frequency.linearRampToValueAtTime(70, t + dur);
+    const n = this._src(dur + 0.1);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 320; bp.Q.value = 1.2;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+    const trem = c.createGain(); trem.gain.value = 0;
+    const lfo = c.createOscillator(); lfo.frequency.value = 26; const lg = c.createGain(); lg.gain.value = 0.5; lfo.connect(lg).connect(trem.gain);
+    const env = c.createGain(); env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(vol, t + 0.15); env.gain.setValueAtTime(vol, t + dur * 0.7); env.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(lp).connect(trem); n.connect(bp).connect(trem); trem.connect(env).connect(this.master);
+    o.start(t); o.stop(t + dur + 0.05); lfo.start(t); lfo.stop(t + dur + 0.05);
+  }
+  // pained squeal when hit
+  squeal(vol = 0.35) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(); o.type = 'sawtooth'; const f = 700 + Math.random() * 300;
+    o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.5, t + 0.08); o.frequency.exponentialRampToValueAtTime(f * 0.6, t + 0.32);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 2;
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    o.connect(bp).connect(g).connect(this.master); o.start(t); o.stop(t + 0.4);
+  }
+  // body impact (boar rams someone)
+  impact() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.25);
+    const g = c.createGain(); g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.32);
+    this._tick(250, 0.2, 0.7);
+  }
+  // fanfare for a promotion
+  promote() {
+    if (!this.ctx) return;
+    const c = this.ctx; let t = c.currentTime + 0.05;
+    for (const [f, d] of [[523.25, .14], [659.25, .14], [784, .14], [1046.5, .5]]) {
+      const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
+      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.25);
+      o.connect(g).connect(this.master); o.start(t); o.stop(t + d + 0.3); t += d;
+    }
+  }
   // bugle wake-up call (기상나팔) – simple brass synth
   reveille() {
     if (!this.ctx) return;

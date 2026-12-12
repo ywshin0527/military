@@ -219,7 +219,7 @@ export class Soldier {
     const unitTape = mesh(new THREE.PlaneGeometry(0.09, 0.022), new THREE.MeshStandardMaterial({ map: textLabel('대한민국 육군', { w: 256, h: 64, bg: '#3e4630', fg: '#111', font: 'bold 34px "Noto Sans KR","Malgun Gothic",sans-serif' }), roughness: 0.9 }), false);
     unitTape.position.set(-0.078, 0.415, 0.122 * p.build); unitTape.rotation.y = -0.2; chest.add(unitTape);
     const rp = mesh(new THREE.PlaneGeometry(0.045, 0.045), new THREE.MeshStandardMaterial({ map: rankPatch(p.rank), roughness: 0.85 }), false);
-    rp.position.set(0, 0.47, 0.098 * p.build); rp.rotation.x = -0.35; chest.add(rp);
+    rp.position.set(0, 0.47, 0.098 * p.build); rp.rotation.x = -0.35; chest.add(rp); this.rankMat = rp.material;
     for (const s of [-1, 1]) {
       const col = mesh(new THREE.BoxGeometry(0.09, 0.05, 0.012), camo);
       col.position.set(s * 0.055, 0.525, 0.04); col.rotation.set(-0.5, s * 0.5, s * 0.5); chest.add(col);
@@ -305,6 +305,13 @@ export class Soldier {
   }
 
   setPose(name) { this.pose = name; }
+  setRank(rank) { this.p.rank = rank; this.rankMat.map = rankPatch(rank); this.rankMat.needsUpdate = true; }
+  // rifle held at the ready in both hands (barrel forward, stock at the right shoulder)
+  holdRifleHands(rifle) {
+    const g = new THREE.Group(); g.position.set(0.1, 0.32, 0.4); g.rotation.set(0.12, Math.PI - 0.08, 0);
+    g.add(rifle); this.bones.chest.add(g); this.handRifle = rifle; this.setPose('rifle');
+    return rifle;
+  }
   // show/hide cap and slung rifle (off while in bed)
   setGear(on) { this.cap.visible = on; (this.slung || []).forEach(o => { o.visible = on; }); }
 

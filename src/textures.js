@@ -233,6 +233,8 @@ export function rankPatch(rank) {
     g.fillRect(28, 56, 72, 16);
   } else if (rank === 'pfc') {
     g.fillRect(28, 42, 72, 14); g.fillRect(28, 72, 72, 14);
+  } else if (rank === 'cpl') { // 상병: three bars
+    g.fillRect(28, 32, 72, 12); g.fillRect(28, 58, 72, 12); g.fillRect(28, 84, 72, 12);
   } else if (rank === 'msg') { // 상사: chevron + 3 bars style
     g.beginPath(); g.moveTo(20, 46); g.lineTo(64, 20); g.lineTo(108, 46); g.lineTo(108, 60); g.lineTo(64, 34); g.lineTo(20, 60); g.fill();
     g.fillRect(28, 66, 72, 10); g.fillRect(28, 82, 72, 10); g.fillRect(28, 98, 72, 10);

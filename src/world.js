@@ -56,6 +56,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 16), THREE.MathUtils.degToRad(80));
   sky.sunPosition.value.copy(sunDir);
   scene.add(sky);
+  world.sky = sky;
   world.sunDir = sunDir;
 
   scene.environment = envTexture();
@@ -174,7 +175,8 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   const roofG = new THREE.ExtrudeGeometry(roofShape, { depth: 31, bevelEnabled: false }); roofG.translate(0, 0, -15.5); roofG.rotateY(Math.PI / 2);
   const roof = m(roofG, roofMat); roof.position.y = 4.2; barracks.add(roof);
   // windows & door on the front (-z face)
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0x223038, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.5 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x223038, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.5, emissive: 0xffc77a, emissiveIntensity: 0 });
+  world.barracksGlass = glass;
   const frame = new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.5 });
   for (let i = -6; i <= 6; i++) {
     if (i === 0) continue;
@@ -300,6 +302,37 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
       lightsOn(on) { ceilLights.forEach(l => { l.intensity = on ? 9 : 0; }); tubeMat.emissiveIntensity = on ? 2.2 : 0; },
     };
   }
+
+
+  // ---- Lamp posts (lit at night) + night mode ----
+  const lampLights = [];
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff1d0, emissive: 0xffd590, emissiveIntensity: 0, roughness: 0.4 });
+  const lampPole = new THREE.MeshStandardMaterial({ color: 0x3b4031, roughness: 0.6, metalness: 0.5 });
+  for (const [x, z] of [[-3.2, 9.2], [3.6, 2.5], [-4.5, -4.0], [6.5, -7.5], [-12, 1.5], [13, 3]]) {
+    const pole = m(new THREE.CylinderGeometry(0.05, 0.07, 3.6, 10), lampPole); pole.position.set(x, 1.8, z); scene.add(pole);
+    const arm = m(new THREE.BoxGeometry(0.5, 0.05, 0.05), lampPole); arm.position.set(x + 0.22, 3.55, z); scene.add(arm);
+    const head = m(new THREE.CylinderGeometry(0.12, 0.2, 0.14, 14), lampPole); head.position.set(x + 0.45, 3.5, z); scene.add(head);
+    const bulb = m(new THREE.SphereGeometry(0.08, 12, 8), bulbMat, false, false); bulb.position.set(x + 0.45, 3.42, z); scene.add(bulb);
+    const L = new THREE.PointLight(0xffc98a, 0, 16, 1.6); L.position.set(x + 0.45, 3.3, z); scene.add(L); lampLights.push(L);
+    world.colliders.push({ type: 'circle', x, z, r: 0.15 });
+  }
+  const moon = new THREE.Mesh(new THREE.CircleGeometry(9, 32), new THREE.MeshBasicMaterial({ color: 0xe8eeff, fog: false }));
+  moon.position.set(-160, 170, 260); moon.lookAt(0, 0, 0); moon.visible = false; scene.add(moon);
+  const day = { bg: scene.background, fogC: scene.fog.color.clone(), fogN: scene.fog.near, fogF: scene.fog.far,
+    sunC: sun.color.clone(), sunI: sun.intensity, sunP: sun.position.clone(), hemiI: hemi.intensity, hemiC: hemi.color.clone(), hemiG: hemi.groundColor.clone(), env: scene.environmentIntensity };
+  world.setNight = (on) => {
+    sky.visible = !on; moon.visible = on;
+    scene.background = on ? new THREE.Color(0x060a14) : day.bg;
+    scene.fog.color.copy(on ? new THREE.Color(0x070b13) : day.fogC);
+    scene.fog.near = on ? 6 : day.fogN; scene.fog.far = on ? 75 : day.fogF;
+    sun.color.copy(on ? new THREE.Color(0x8ea6ff) : day.sunC); sun.intensity = on ? 0.45 : day.sunI;
+    sun.position.copy(on ? new THREE.Vector3(-30, 50, 40) : day.sunP);
+    hemi.intensity = on ? 0.14 : day.hemiI; hemi.color.copy(on ? new THREE.Color(0x5868a0) : day.hemiC); hemi.groundColor.copy(on ? new THREE.Color(0x0c0c10) : day.hemiG);
+    scene.environmentIntensity = on ? 0.06 : day.env;
+    lampLights.forEach(l => { l.intensity = on ? 14 : 0; });
+    bulbMat.emissiveIntensity = on ? 3 : 0;
+    glass.emissiveIntensity = on ? 0.9 : 0;
+  };
 
   // ---- Flagpole with Taegukgi ----
   const poleMat = new THREE.MeshStandardMaterial({ color: 0xdedede, metalness: 0.9, roughness: 0.25 });

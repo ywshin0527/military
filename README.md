@@ -32,7 +32,15 @@ Add `?webgl` to the address to force the WebGL2 renderer.
 3. **Gameplay**: walk over to the master sergeant (an objective marker is shown).
 4. Cutscene: salute, "상사님, 부르셨습니까?!" / "그래. 오늘 일등병 돼야지." / "들고 있는 그 총으로 쏴 봐. 저 과녁." The targets pop up.
 5. **Gameplay**: knock down all 9 pop-up targets at the shooting range (tutorial). Five rise first; each hit raises a new one until all nine are down.
-6. Cutscene: "잘했다!" → TO BE CONTINUED
+6. Cutscene: "잘했다!" → promoted to 일등병 (PFC). "감사합니다! 상사님! 충성!"
+7. Night, free time ("자유시간이다." / "밖은 어둡다."). Gunfire ("두두두두!") comes from below.
+8. **Gameplay**: head down toward the gunfire with your flashlight. The master sergeant is firing into the dark. "크르르르!" "뭐야, 멧돼지!"
+9. **Gameplay**: shoot the charging wild boar. Boars have lots of HP (10, headshots count double) and ram you if they reach you, so sidestep and shoot.
+10. Cutscene: another boar rams the master sergeant ("악!" / "괜찮으십니까?!"), then "두두두두두!"
+11. **Gameplay**: take down the rest of the herd (3 boars).
+12. Cutscene: "잘했다, 김민준. 오늘부터 너는 상병이다." → promoted to 상병 (corporal). "충성!" → TO BE CONTINUED
+
+Debug: add `?night` to the URL to jump straight to the night mission.
 
 ## Structure
 
@@ -40,7 +48,8 @@ Add `?webgl` to the address to force the WebGL2 renderer.
 - `src/weapon.js`: procedurally modeled AK-pattern rifle (wood furniture, curved magazine) and first-person arms
 - `src/human.js`: soldier characters (body rig, blinking, lip sync, gesture animations)
 - `src/face.js`: painted-style face texture (eyes, eyebrows, nose, lips; expression changes redraw it)
-- `src/world.js`: base map (sky, barracks, flagpole, shooting range, pop-up targets)
+- `src/world.js`: base map (sky, barracks, bedroom interior, flagpole, shooting range, pop-up targets, lamp posts and night mode)
+- `src/boar.js`: wild boar model, gallop animation and charge AI
 - `src/textures.js`: procedural textures (digital camouflage, wood grain, steel, ground, etc.)
 - `src/audio.js`: gunshots and ambient sound synthesized with WebAudio
 - `lib/`: three.js r187 (MIT license, bundled locally)
