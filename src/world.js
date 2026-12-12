@@ -1,6 +1,5 @@
 // Military base environment: morning sky, barracks, flag, shooting range.
 import * as THREE from 'three';
-import { SkyMesh } from 'three/addons/SkyMesh.js';
 import {
   groundTexture, concreteTexture, sandbagTexture, grassBladeTexture, flagTexture, textLabel,
   targetTexture, grimeTexture, rng, envTexture, camoTexture,
@@ -46,16 +45,35 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   const R = rng(99);
 
   // ---- Sky & light (morning sun, low east) ----
-  const sky = new SkyMesh();
-  sky.scale.setScalar(1600); // box corners (~1386) stay inside the camera far plane (1500)
-  sky.turbidity.value = 3.2;
-  sky.rayleigh.value = 1.4;
-  sky.mieCoefficient.value = 0.006;
-  sky.mieDirectionalG.value = 0.86;
-  // procedural shader clouds shimmer on many GPUs (huge noise coordinates lose precision): use painted cloud sprites instead
-  sky.cloudCoverage.value = 0;
+  // Simple painted sky dome (vertex colours). The physical SkyMesh produced NaN/black blocks around the sun on some
+  // mobile GPUs, so the sky is now plain geometry that renders the same everywhere.
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 16), THREE.MathUtils.degToRad(80));
-  sky.sunPosition.value.copy(sunDir);
+  const skyGeo = new THREE.SphereGeometry(1200, 64, 32);
+  {
+    const zen = new THREE.Color(0x3a78c8), hor = new THREE.Color(0xd3e3ec), low = new THREE.Color(0xb9c9cf), warm = new THREE.Color(0xfff1d2);
+    const pos = skyGeo.attributes.position, col = new Float32Array(pos.count * 3), d = new THREE.Vector3(), c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      d.fromBufferAttribute(pos, i).normalize();
+      if (d.y >= 0) c.copy(hor).lerp(zen, Math.pow(d.y, 0.55)); else c.copy(hor).lerp(low, Math.min(1, -d.y * 4));
+      const sd = Math.max(0, d.dot(sunDir));
+      c.lerp(warm, Math.min(0.85, Math.pow(sd, 6) * 0.55 + Math.pow(sd, 60) * 0.5));
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    skyGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
+  sky.renderOrder = -10; sky.raycast = () => {};
+  // the sun itself: a soft glowing disc
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,248,1)'); gr.addColorStop(0.18, 'rgba(255,252,235,1)'); gr.addColorStop(0.3, 'rgba(255,240,200,0.45)'); gr.addColorStop(1, 'rgba(255,230,180,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const sunSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, fog: false, depthWrite: false, transparent: true, toneMapped: false }));
+    sunSp.position.copy(sunDir).multiplyScalar(1100); sunSp.scale.setScalar(120); sunSp.raycast = () => {};
+    sky.add(sunSp); // hidden with the sky at night
+  }
   scene.add(sky);
   world.sky = sky;
   // soft static clouds (canvas puffs) high above the hills
