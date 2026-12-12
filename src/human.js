@@ -338,6 +338,9 @@ export class Soldier {
     el.rotation.set(-bend, 0, 0);
     wr.rotation.set(0.2, 0, side === 'R' ? 0.3 : -0.2);
   }
+  // show/hide cap and slung rifle (off while in bed)
+  setGear(on) { this.cap.visible = on; (this.slung || []).forEach(o => { o.visible = on; }); }
+
   playGesture(name, dur = 1.6) { this.gesture = { name, t: 0, dur }; return new Promise(r => setTimeout(r, dur * 1000)); }
 
   // target rotations for the base pose
