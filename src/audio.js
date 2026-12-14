@@ -210,6 +210,42 @@ export class Audio {
     return t - t0;
   }
   lightSwitch() { this._tick(3000, 0.03, 0.5); setTimeout(() => this._tick(7000, 0.05, 0.08), 60); }
+  // tank main gun: sharp crack + heavy boom
+  cannon() {
+    if (!this.ctx) return;
+    this.explosion(0.75);
+    const c = this.ctx, t = c.currentTime;
+    const n = this._src(0.3); const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 600;
+    const g = c.createGain(); g.gain.setValueAtTime(1.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    n.connect(hp).connect(g).connect(this.master);
+  }
+  rocket() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, n = this._src(0.9);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(1800, t); bp.frequency.exponentialRampToValueAtTime(500, t + 0.8); bp.Q.value = 0.8;
+    const g = c.createGain(); g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+    n.connect(bp).connect(g).connect(this.master);
+  }
+  // continuous engine drone: kind = 'tank' | 'heli' | null (off)
+  engine(kind, load = 0) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    if (!this.eng) {
+      const n = c.createBufferSource(); n.buffer = this.noise; n.loop = true;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300;
+      const am = c.createGain(); am.gain.value = 0.5;
+      const lfo = c.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 18; const lg = c.createGain(); lg.gain.value = 0.5; lfo.connect(lg).connect(am.gain);
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 45; const og = c.createGain(); og.gain.value = 0.12;
+      const out = c.createGain(); out.gain.value = 0;
+      n.connect(lp).connect(am).connect(out); o.connect(og).connect(lp);
+      out.connect(this.master); n.start(); lfo.start(); o.start();
+      this.eng = { out, lp, lfo, o, og };
+    }
+    const E = this.eng;
+    if (!kind) { E.out.gain.setTargetAtTime(0, t, 0.3); return; }
+    if (kind === 'heli') { E.lfo.frequency.setTargetAtTime(17 + load * 3, t, 0.2); E.lp.frequency.setTargetAtTime(420, t, 0.2); E.o.frequency.setTargetAtTime(70, t, 0.2); E.og.gain.value = 0.05; E.out.gain.setTargetAtTime(0.42, t, 0.3); }
+    else { E.lfo.frequency.setTargetAtTime(9 + load * 10, t, 0.2); E.lp.frequency.setTargetAtTime(220 + load * 260, t, 0.2); E.o.frequency.setTargetAtTime(38 + load * 30, t, 0.2); E.og.gain.value = 0.16; E.out.gain.setTargetAtTime(0.38, t, 0.3); }
+  }
   blip() {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime;

@@ -61,18 +61,18 @@ Ranks: 이등병 → 일등병 → 상병 → 병장 → 하사 → 중사 → �
 20. **하사** — NCO selection: pop-up targets drop again after a few seconds; hit 15 in 45 seconds (retry on failure).
 21. **중사** — night exercise against the red-helmet-band opposing force (training rounds). Breaking news hints at rising tension with Japan.
 22. **상사** — 4 a.m. sirens: Japan declares war and the base is attacked. Defend the range's sandbag line in waves alongside many soldiers. 오세훈 falls.
-23. **원사** — night attack on the base, with artillery. 강민성 falls.
+23. **원사** — enemy special forces get inside the base at night: **team deathmatch** across the barracks, range and parade ground. 강민성 falls.
 24. **준위** — the eastern front at dusk (ruins, trenches, wire, burning wrecks). 윤재현 falls.
-25. **소위** — hold 75 seconds in the smoke until reinforcements arrive; battlefield commission. 이도윤 falls.
-26. **중위** — night assault with elite troops. 최서준 falls.
-27. **대위** — the enemy main force at the supply route. 정우진 falls.
+25. **소위** — **tank battle**: Minjun drives a tank (이도윤 loads) and destroys 6 enemy tanks in the smoke. Battlefield commission. 이도윤 falls.
+26. **중위** — leave the trench and fight the night assault across the whole front (**team deathmatch**, elite troops). 최서준 falls.
+27. **대위** — **helicopter mission**: fly over the front and destroy 4 anti-aircraft guns while the ground forces push in. 정우진 falls after landing.
 28. **소령** — a shell lands on Minjun and 상사 박태훈 pushes him clear and dies.
-29. **중령** — the battle line in the smoke. 한승민 falls.
-30. **대령** — the counter-attack. 박지호 is badly wounded and evacuated, and survives.
+29. **중령** — team deathmatch in the smoke under shelling. 한승민 falls.
+30. **대령** — armored counter-attack with allied tanks: destroy 9 enemy tanks and anti-tank infantry. 박지호 is badly wounded and evacuated, and survives.
 31. **준장** — the HQ is bombarded and 원수 강대한 falls ("이 나라를 부탁한다"). Minjun takes command.
-32. **소장** — the great night offensive.
-33. **중장** — kill the enemy commander (boss health bar).
-34. **대장** — last stand for 100 seconds until the ceasefire: "전쟁이 끝났다."
+32. **소장** — night helicopter raid: anti-aircraft guns plus enemy attack helicopters.
+33. **중장** — team deathmatch; the enemy commander and his guards appear late (boss health bar).
+34. **대장** — final armored battle: hold out in a tank for 100 seconds until the ceasefire: "전쟁이 끝났다."
 35. **원수** — epilogue at the base: appointed 원수, salutes the memorial to the fallen with 박지호 → THE END
 
 War combat:
@@ -80,7 +80,12 @@ War combat:
 - Health regenerates after a few seconds without being hit.
 - A **red ring** on the ground means a shell is about to land, so run.
 - Headshots kill instantly.
-- If you go down, the current wave restarts.
+- Hold the mouse button (or the fire button) for automatic fire; the rifle reloads itself when empty.
+- Defense battles: if you go down, the current wave restarts.
+- **Team deathmatch**: no fixed line. Both sides keep respawning; first team to the goal score wins. If you go down you respawn at your side (the enemy scores). A kill feed shows every kill.
+- **Tank**: W/S drive, A/D turn the hull, mouse turns the turret, left click fires the 120 mm gun (2 s reload), hold right click for the machine gun. Watch for enemy anti-tank soldiers.
+- **Helicopter**: W/A/S/D fly, E/Q altitude, mouse aims, hold left click for the cannon, right click fires rockets (they reload over time). Allied helicopters sometimes sweep in and rocket the enemy.
+- Touch: joystick drives/flies, drag aims, **사격** = main weapon, hold **조준** = machine gun (tank) / rockets (helicopter).
 
 Progress is saved at each gameplay checkpoint (walk to the sergeant, firing range, night, boar herd, exam morning, push-ups, boar rush, taekwondo, sparring, and every chapter from 하사 to 원수) in the browser; the title screen then shows a **이어하기 (Continue)** button.
 

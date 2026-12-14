@@ -173,3 +173,18 @@ body.cine #foe { opacity: 0; }
 #kickName.blocked { color: #9fc3ff; text-shadow: 0 2px 0 #1f2f5a, 0 0 14px rgba(0,0,0,.6); }
 @keyframes kickPop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.8); } 25% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -18px) scale(1); } }
 @media (max-width: 700px) { #kickName { font-size: 22px; } }
+
+/* kill feed */
+#feed { position: absolute; right: 24px; top: 150px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; }
+#feed div { background: rgba(10,14,10,.6); border-left: 3px solid #9fb07a; padding: 4px 10px; font-size: 13px; color: #e8ecd8; transition: opacity .5s; text-shadow: 0 1px 2px #000; }
+#feed div.me { border-color: #f0c64a; color: #fff3c4; }
+#feed div.bad { border-color: #d0533e; color: #ffd6cc; }
+#feed div.radio { border-color: #6fb4e0; }
+#feed div.out { opacity: 0; }
+#feed i { color: #f0c64a; font-style: normal; font-weight: 700; margin-left: 4px; }
+body.touch #feed { top: 140px; right: 12px; }
+body.touch #feed div { font-size: 11px; }
+/* vehicle reticle */
+#crosshair.veh i { background: rgba(140,255,160,.95); }
+#crosshair.veh::before { content: ''; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border: 2px solid rgba(140,255,160,.75); border-radius: 50%; box-shadow: 0 0 3px #000; }
+#crosshair.veh.ads { opacity: 1; }

@@ -6,6 +6,7 @@ import { radialSprite, bulletHoleTexture, rankPatch } from './textures.js';
 import { Boar } from './boar.js';
 import { Audio } from './audio.js';
 import { Trooper } from './trooper.js';
+import { TankModel, HeliModel, AAModel } from './vehicles.js';
 
 const $ = id => document.getElementById(id);
 window.addEventListener('error', e => showErr(e.message + '\n' + (e.error?.stack || '')));
@@ -205,11 +206,15 @@ document.addEventListener('mousedown', e => {
   if (state.mode === 'play') {
     if (!pointerLocked && !lockFailed) { requestLock(); return; }
     if (state.melee) { if (e.button === 0) kick('front'); if (e.button === 2) kick('round'); return; }
+    if (e.button === 0) input.primary = true;
+    if (e.button === 2) input.secondary = true;
+    if (veh.on) return;
     if (e.button === 0) fire();
     if (e.button === 2) adsHeld = true;
   }
 });
-document.addEventListener('mouseup', e => { if (e.button === 2) adsHeld = false; });
+document.addEventListener('mouseup', e => { if (e.button === 0) input.primary = false; if (e.button === 2) { adsHeld = false; input.secondary = false; } });
+addEventListener('blur', () => { input.primary = input.secondary = false; });
 document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === renderer.domElement;
   $('paused').classList.toggle('hidden', pointerLocked || lockFailed || state.mode !== 'play');
@@ -269,8 +274,9 @@ function setupTouch() {
   document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
   // buttons
   const btn = (id, fn) => $(id).addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, opt);
-  btn('btnFire', () => { if (state.mode === 'play') { if (state.melee) kick('front'); else fire(); } else if (state.mode === 'pushup') doPushup(); });
-  btn('btnAim', () => { if (state.melee) { kick('round'); return; } adsHeld = !adsHeld; $('btnAim').classList.toggle('on', adsHeld); });
+  btn('btnFire', () => { if (state.mode === 'play') { if (state.melee) kick('front'); else { input.primary = true; if (!veh.on) fire(); } } else if (state.mode === 'pushup') doPushup(); });
+  btn('btnAim', () => { if (state.melee) { kick('round'); return; } if (veh.on) { input.secondary = true; return; } adsHeld = !adsHeld; $('btnAim').classList.toggle('on', adsHeld); });
+  for (const [id, k] of [['btnFire', 'primary'], ['btnAim', 'secondary']]) for (const ev of ['touchend', 'touchcancel']) $(id).addEventListener(ev, e => { e.preventDefault(); input[k] = false; }, opt);
   btn('btnReload', () => { if (state.mode === 'play') { if (state.melee) kick('spin'); else startReload(); } });
   // dialogue box / overlays: tap to advance
   for (const id of ['dialog', 'caption', 'bars']) $(id).addEventListener('touchstart', e => { e.preventDefault(); advance(); }, opt);
@@ -506,6 +512,10 @@ function updatePlayer(dt) {
   state.recoilRot *= Math.exp(-dt * 7);
   state.swayX *= Math.exp(-dt * 8); state.swayY *= Math.exp(-dt * 8);
   state.cooldown -= dt;
+  if (war.active && !war.down) {
+    if (input.primary && state.cooldown <= 0 && !state.reloading && state.ammo > 0) fire();
+    if (state.ammo === 0 && state.reserve > 0 && !state.reloading) startReload();
+  }
   // view-model placement
   const p = HIP.clone().lerp(ADS, state.ads);
   const bobK = Math.min(1, sp / 3) * (1 - state.ads * 0.85);
@@ -874,9 +884,9 @@ async function showEnd(final = false) {
 // ------------------------------------------------------------------ save / continue
 const SAVE_KEY = 'chungseong.save';
 const CHAPTERS = { walk: '상사님에게 가기', range: '사격장 과녁', night: '밤 · 총소리', boar2: '밤 · 멧돼지 떼', day3: '진급 시험 날 아침', exam: '진급 시험 · 팔굽혀펴기', rush: '진급 시험 · 멧돼지 10마리', tkd: '업무날 · 태권도', spar: '태권도 겨루기',
-  ssg: '하사 · 부사관 사격 시험', sfc: '중사 · 야간 대항군 훈련', war1: '상사 · 전쟁 발발', war2: '원사 · 야간 기지 방어', war3: '준위 · 동부 전선',
-  war4: '소위 · 연막 속 방어', war5: '중위 · 야습 저지', war6: '대위 · 보급로 사수', war7: '소령 · 해 질 녘 방어전', war8: '중령 · 포연 속 방어선',
-  war9: '대령 · 반격 작전', war10: '준장 · 사령부 사수', war11: '소장 · 대규모 야간 공세', war12: '중장 · 적 지휘관', war13: '대장 · 마지막 전투', finale: '원수 · 에필로그' };
+  ssg: '하사 · 부사관 사격 시험', sfc: '중사 · 야간 대항군 훈련', war1: '상사 · 전쟁 발발', war2: '원사 · 기지 소탕전', war3: '준위 · 동부 전선',
+  war4: '소위 · 전차 돌파', war5: '중위 · 야간 난전', war6: '대위 · 헬기 작전', war7: '소령 · 해 질 녘 방어전', war8: '중령 · 포연 속 난전',
+  war9: '대령 · 기갑 반격', war10: '준장 · 사령부 사수', war11: '소장 · 야간 헬기 강습', war12: '중장 · 지휘관 사냥', war13: '대장 · 최후의 기갑전', finale: '원수 · 에필로그' };
 function saveCheckpoint(ch) { try { localStorage.setItem(SAVE_KEY, ch); } catch (e) { /* private mode */ } }
 function loadCheckpoint() { try { const c = localStorage.getItem(SAVE_KEY); return CHAPTERS[c] ? c : null; } catch (e) { return null; } }
 
@@ -1796,12 +1806,12 @@ async function chapter4(from = null) {
 
 // ================================================================== WAR (chapters 7+): troopers, AI, artillery, cover
 Trooper.shadows = !isTouch;
-const war = { active: false, cfg: null, enemies: [], allies: [], named: [], wave: 0, toSpawn: 0, spawnT: 0, kills: 0, hitT: 9, shellT: 3, won: false, down: false, area: null, timeLeft: 0, objT: 0, deadAllies: 0 };
+const war = { mode: 'defense', invuln: 0, ours: 0, theirs: 0, foeKills: {}, active: false, cfg: null, enemies: [], allies: [], named: [], wave: 0, toSpawn: 0, spawnT: 0, kills: 0, hitT: 9, shellT: 3, won: false, down: false, area: null, timeLeft: 0, objT: 0, deadAllies: 0 };
 const tpool = { enemy: [], ally: [], opfor: [] };
 function trooper(f) {
   let t = tpool[f].find(t => !t.inUse);
   if (!t) { t = new Trooper(f); scene.add(t.root); tpool[f].push(t); }
-  t.inUse = true; t.reset(); t.gone = 0; t.elite = false; t.boss = false; t.root.scale.setScalar(1); return t;
+  t.inUse = true; t.reset(); t.gone = 0; t.elite = false; t.boss = false; t.at = false; t.home = null; t.tgt = null; t._tgt = null; t.team = f === 'ally' ? 'ally' : 'enemy'; t.root.scale.setScalar(1); return t;
 }
 function freeTroopers() { for (const k in tpool) for (const t of tpool[k]) { t.inUse = false; t.root.visible = false; } war.enemies = []; war.allies = []; }
 // tracers: short glowing segments that fly from muzzle to target
@@ -1850,24 +1860,42 @@ function updateBooms(dt) {
   }
   if (boomLight.intensity > 0) boomLight.intensity = Math.max(0, boomLight.intensity - dt * 160);
 }
-function explode(p, dmg = 40, radius = 5) {
+function explode(p, dmg = 40, radius = 5, o = {}) {
   const d = camera.position.distanceTo(p);
-  audio.explosion(THREE.MathUtils.clamp(9 / Math.max(1, d), 0.15, 1));
-  const f = boomSprite(world.fireTex, true); f.sp.position.copy(p).setY(1.0); f.v.set(0, 3, 0); f.life = 0.45; f.s0 = 2; f.s1 = 7;
+  if (!o.quiet) audio.explosion(THREE.MathUtils.clamp(9 / Math.max(1, d), 0.15, 1));
+  const air = p.y > 2.5, fy = air ? p.y : 1.0;
+  const f = boomSprite(world.fireTex, true); f.sp.position.set(p.x, fy, p.z); f.v.set(0, 3, 0); f.life = 0.45; f.s0 = 2; f.s1 = 7;
   for (let i = 0; i < 6; i++) {
-    const s = boomSprite(world.smokeTex, false); s.sp.position.copy(p).setY(0.6 + Math.random());
+    const s = boomSprite(world.smokeTex, false); s.sp.position.set(p.x, (air ? p.y : 0.6) + Math.random(), p.z);
     s.v.set((Math.random() - 0.5) * 5, 3 + Math.random() * 4, (Math.random() - 0.5) * 5); s.life = 2.2 + Math.random() * 1.5; s.s0 = 1.5; s.s1 = 6 + Math.random() * 3;
     s.sp.material.rotation = Math.random() * 6;
   }
-  boomLight.position.copy(p).setY(2); boomLight.intensity = 60;
-  if (craters.length > 36) craters.shift().removeFromParent();
-  craters.push(world.addCrater(scene, p.x, p.z, 1.1 + Math.random() * 0.6));
-  state.shake = Math.max(state.shake, THREE.MathUtils.clamp(1.8 - d / 10, 0, 1.8));
-  if (war.active && !war.down && state.mode === 'play') {
-    const pd = Math.hypot(state.pos.x - p.x, state.pos.z - p.z);
-    if (pd < radius) hurtPlayer(dmg * (1 - pd / radius) + 4);
+  boomLight.position.set(p.x, fy + 1, p.z); boomLight.intensity = 60;
+  if (!air) {
+    if (craters.length > 36) craters.shift().removeFromParent();
+    craters.push(world.addCrater(scene, p.x, p.z, 1.1 + Math.random() * 0.6));
   }
-  for (const t of [...war.enemies, ...war.allies]) if (t.alive && t.root.position.distanceTo(p) < 3.2) { t.die(); if (t.faction !== 'ally') war.shellKills = (war.shellKills || 0) + 1; else onAllyDown(t); }
+  state.shake = Math.max(state.shake, THREE.MathUtils.clamp(1.8 - d / 10, 0, 1.8));
+  if (!o.byPlayer && o.team !== 'ally' && war.active && !war.down && state.mode === 'play' && (war.invuln ?? 0) <= 0) {
+    const pd = veh.on ? Math.max(0, p.distanceTo(veh.pos) - (veh.type === 'tank' ? 1.6 : 2.2)) : Math.hypot(state.pos.x - p.x, state.pos.z - p.z);
+    if (pd < radius) hurtPlayer(dmg * (1 - pd / radius) + (dmg > 0 ? 4 : 0));
+  }
+  const friendly = o.byPlayer || o.team === 'ally';
+  const kr = o.byPlayer ? radius * 0.75 : Math.min(3.2, radius);
+  for (const t of [...war.enemies, ...war.allies]) {
+    if (!t.alive || t.root.position.distanceTo(p) >= kr) continue;
+    const isEnemy = t.faction !== 'ally';
+    if (friendly && !isEnemy) continue;
+    if (o.team === 'enemy' && isEnemy) continue;
+    t.die();
+    if (isEnemy) { if (friendly) onEnemyKilled(t, !!o.byPlayer); else war.shellKills = (war.shellKills || 0) + 1; }
+    else onAllyDown(t);
+  }
+  if (!o.noFoe) for (const fo of foes) {
+    if (fo.dead || fo === o.skip || (o.team && fo.team === o.team) || (o.byPlayer && fo.team !== 'enemy')) continue;
+    const fd = Math.max(0, p.distanceTo(fo.pos) - fo.model.radius * 0.5);
+    if (fd < radius) damageFoe(fo, (o.vdmg ?? 0.5) * (1 - fd / radius), !!o.byPlayer);
+  }
 }
 // incoming shell: whistle + red warning ring on the ground, then the blast
 const ringMat = new THREE.MeshBasicMaterial({ color: 0xff3a20, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
@@ -1904,11 +1932,11 @@ function inCover(src) {
   return false;
 }
 function hurtPlayer(dmg) {
-  if (war.down || state.mode !== 'play') return;
+  if (war.down || state.mode !== 'play' || (war.invuln ?? 0) > 0) return;
   state.hp -= dmg; war.hitT = 0; state.shake = Math.max(state.shake, 0.35);
   audio.impact();
   const d = $('dmg'); d.classList.add('on'); setTimeout(() => d.classList.remove('on'), 90);
-  if (state.hp <= 0) warDown();
+  if (state.hp <= 0) { if (war.mode === 'defense') warDown(); else fieldDown(); }
 }
 async function warDown() {
   war.down = true;
@@ -1956,11 +1984,17 @@ function startWave(i) {
 }
 function onEnemyKilled(t, byPlayer) {
   if (byPlayer) war.kills++;
+  if (war.mode !== 'defense') {
+    war.ours++;
+    if (byPlayer) { state.reserve = Math.min(400, state.reserve + 8); feed(`<b>김민준</b> ▸ ${t.boss ? '적 지휘관' : t.at ? '적 대전차병' : t.elite ? '적 정예병' : '적 보병'}${war.lastHead ? ' <i>헤드샷</i>' : ''}`, 'me'); }
+    else if (war.mode === 'dm' && Math.random() < 0.5) feed(`아군 ▸ 적 보병`);
+  }
   if (t.boss) { $('foe').classList.add('hidden'); war.boss = null; }
   if (byPlayer && Math.random() < 0.18) { const s = pick(alive(war.named)); if (s) bark(s, pick(['잡았다!', '나이스, 민준아!', '하나 처리!', '좋아!'])); }
 }
 function onAllyDown(t) {
   war.deadAllies++;
+  if (war.mode === 'dm') { war.theirs++; if (Math.random() < 0.6) feed('적 ▸ 아군 병사', 'bad'); }
   if (Math.random() < 0.6) { const s = pick(alive(war.named)); if (s) bark(s, pick(['아군이 쓰러졌다!', '의무병!!', '젠장…!', '엎드려!'])); }
 }
 function liveEnemies() { return war.enemies.filter(e => e.alive); }
@@ -1972,7 +2006,7 @@ function warGunSound(p) {
 }
 const _m = new THREE.Vector3(), _t = new THREE.Vector3();
 function updateWar(dt) {
-  updateTracers(dt); updateBooms(dt); updateShells(dt);
+  updateTracers(dt); updateBooms(dt); updateShells(dt); updateProjs(dt);
   // fallen troopers sink away after a while (keeps the scene light)
   for (const k in tpool) for (const t of tpool[k]) {
     if (!t.inUse) continue;
@@ -1980,6 +2014,8 @@ function updateWar(dt) {
     if (!t.alive) { t.gone += dt; if (t.gone > 7) { t.root.position.y -= dt * 0.25; if (t.gone > 9.5) { t.inUse = false; t.root.visible = false; } } }
   }
   if (!war.active) return;
+  if (war.mode !== 'defense') { updateField(dt); return; }
+  updateAmbient(dt);
   const C = war.cfg, A = war.area, playing = state.mode === 'play' && !war.down;
   if (!playing) return;
   // regen
@@ -2079,7 +2115,7 @@ function updateWar(dt) {
 async function battle(C) {
   const A = war.area;
   freeTroopers();
-  war.cfg = C; war.active = true; war.won = false; war.kills = 0; war.wave = 0; war.toSpawn = 0; war.hitT = 9; war.shellT = 4; war.retreat = false; war.boss = null; war.bossSpawned = false; war.deadAllies = 0;
+  war.cfg = C; war.mode = 'defense'; war.invuln = 0; war.active = true; war.won = false; clearFoes(); clearAmbient(); war.kills = 0; war.wave = 0; war.toSpawn = 0; war.hitT = 9; war.shellT = 4; war.retreat = false; war.boss = null; war.bossSpawned = false; war.deadAllies = 0;
   war.timeLeft = C.survive || 0;
   // allies dug in along our line
   const posts = A.allyPosts.slice();
@@ -2118,7 +2154,672 @@ function hitTrooper(t, head) {
   if (!t.alive || t.faction === 'ally' || (war.cfg && war.cfg.allyFaction === t.faction)) return;
   $('hitmark').classList.remove('on'); void $('hitmark').offsetWidth; $('hitmark').classList.add('on');
   audio.hit();
+  war.lastHead = head;
   if (t.damage(head ? 3 : 1)) onEnemyKilled(t, true);
+}
+
+// ================================================================== FIELD COMBAT: team deathmatch, tanks, helicopters
+// war.mode: 'defense' (dug-in waves, above) | 'dm' (free team deathmatch) | 'armor' (player drives a tank) | 'air' (player flies a helicopter)
+const input = { primary: false, secondary: false };
+const clamp = THREE.MathUtils.clamp;
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+// --- kill feed
+function feed(html, cls = '') {
+  const f = $('feed'); const d = document.createElement('div'); d.className = cls; d.innerHTML = html; f.prepend(d);
+  while (f.children.length > 5) f.lastChild.remove();
+  setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 500); }, 4200);
+}
+// --- simple projectiles (tank shells, rockets, AT rockets)
+const shellTex = radialSprite('rgba(255,240,200,1)', 'rgba(255,140,40,0)', 64, true);
+const projs = [];
+function launch(from, to, speed, kind, onHit) {
+  let P = projs.find(p => !p.on);
+  if (!P) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: shellTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    sp.raycast = () => {}; scene.add(sp); P = { sp, a: new THREE.Vector3(), d: new THREE.Vector3() }; projs.push(P);
+  }
+  P.on = true; P.kind = kind; P.a.copy(from); P.d.copy(to).sub(from); P.len = P.d.length(); P.d.divideScalar(P.len || 1); P.u = 0; P.speed = speed; P.cb = onHit; P.trailT = 0;
+  P.sp.visible = true; P.sp.scale.setScalar(kind === 'shell' ? 0.9 : 0.7); P.sp.position.copy(from);
+}
+function updateProjs(dt) {
+  for (const P of projs) {
+    if (!P.on) continue;
+    P.u += P.speed * dt;
+    const u = Math.min(P.u, P.len);
+    P.sp.position.copy(P.a).addScaledVector(P.d, u);
+    if (P.kind !== 'shell') {
+      P.trailT -= dt;
+      if (P.trailT <= 0) { P.trailT = 0.025; const s = boomSprite(world.smokeTex, false); s.sp.position.copy(P.sp.position); s.v.set(0, 0.4, 0); s.life = 1.1; s.s0 = 0.4; s.s1 = 1.8; }
+    }
+    if (P.u >= P.len) { P.on = false; P.sp.visible = false; P.cb && P.cb(P.sp.position.clone()); }
+  }
+}
+function muzzleBlast(p, size = 1) {
+  const f = boomSprite(world.fireTex, true); f.sp.position.copy(p); f.v.set(0, 0, 0); f.life = 0.18; f.s0 = 1.2 * size; f.s1 = 2.6 * size;
+  for (let i = 0; i < 3; i++) { const s = boomSprite(world.smokeTex, false); s.sp.position.copy(p); s.v.set(rnd(-1, 1), rnd(0.5, 1.5), rnd(-1, 1)); s.life = 1.4; s.s0 = 0.8 * size; s.s1 = 3.5 * size; }
+}
+
+// --- enemy / allied vehicles ("foes" holds both; .team decides the side)
+const foes = [];
+const vpool = { tank: { ally: [], enemy: [] }, heli: { ally: [], enemy: [] }, aa: { enemy: [] } };
+function vehicleModel(kind, team) {
+  const list = vpool[kind][team];
+  let m = list.find(o => !o.inUse);
+  if (!m) { m = kind === 'tank' ? new TankModel(team) : kind === 'heli' ? new HeliModel(team, team === 'enemy') : new AAModel(); scene.add(m.root); list.push(m); }
+  m.inUse = true; m.root.visible = true; m.burn(false); m.root.rotation.set(0, 0, 0); m.root.position.y = 0;
+  if (m.turret) m.turret.rotation.set(0, 0, 0);
+  if (m.body) m.body.rotation.set(0, 0, 0);
+  return m;
+}
+function addFoe(kind, team, pos, extra = {}) {
+  const model = vehicleModel(kind, team);
+  const f = { kind, team, model, pos: pos.clone(), yaw: Math.PI * (team === 'enemy' ? 0 : 1), speed: 0, hp: 1, dead: false, fireT: rnd(2, 4), smokeT: 0, goal: null, ...extra };
+  if (team === 'ally' && kind === 'tank') f.yaw = 0;
+  model.root.position.copy(f.pos); model.root.rotation.y = f.yaw;
+  foes.push(f); return f;
+}
+function clearFoes() { for (const f of foes) { f.model.inUse = false; f.model.root.visible = false; } foes.length = 0; }
+function damageFoe(f, n, byPlayer = true) {
+  if (f.dead || f.team !== 'enemy' && byPlayer) return;
+  f.hp -= n;
+  if (byPlayer) { $('hitmark').classList.remove('on'); void $('hitmark').offsetWidth; $('hitmark').classList.add('on'); }
+  if (f.hp <= 0) destroyFoe(f, byPlayer);
+}
+const FOE_NAME = { tank: '적 전차', aa: '대공포', heli: '적 공격헬기' };
+function destroyFoe(f, byPlayer) {
+  f.dead = true; f.model.burn(true); f.deadT = 0;
+  const p = f.pos.clone(); explode(p, 30, 6, { team: f.team === 'enemy' ? 'ally' : 'enemy', noFoe: true });
+  setTimeout(() => explode(p.clone().add(new THREE.Vector3(rnd(-1, 1), 0.5, rnd(-1, 1))), 0, 1, { noFoe: true, quiet: true }), 250);
+  if (f.model.turret && f.kind === 'tank') { f.model.turret.rotation.z = rnd(-0.3, 0.3); f.model.turret.position.y = 1.75; }
+  if (f.team === 'enemy') {
+    war.foeKills[f.kind] = (war.foeKills[f.kind] || 0) + 1;
+    feed(`${byPlayer ? '<b>김민준</b>' : '아군'} ▸ ${FOE_NAME[f.kind]} 격파`, byPlayer ? 'me' : '');
+    if (byPlayer) { audio.hit(); hint(`<b>${FOE_NAME[f.kind]} 격파!</b>`, 1.8); }
+  } else feed(`아군 ${f.kind === 'tank' ? '전차' : '헬기'} 피격!`, 'bad');
+}
+
+// --- the player's own vehicle
+const veh = { on: false, type: null, model: null, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, speed: 0, alt: 24, reload: 0, mgT: 0, rockets: 14, rocketT: 0, rocketCd: 0, podI: 0, shadowT: 0 };
+const ownModels = {};
+function enterVehicle(type, pos, yaw) {
+  let m = ownModels[type];
+  if (!m) {
+    m = ownModels[type] = type === 'tank' ? new TankModel('ally') : new HeliModel('ally', false);
+    m.root.traverse(o => { o.raycast = () => {}; }); scene.add(m.root);
+  }
+  m.root.visible = true; m.burn(false);
+  Object.assign(veh, { on: true, type, model: m, yaw, speed: 0, reload: 0, mgT: 0, rockets: 14, rocketT: 0, rocketCd: 0 });
+  veh.pos.copy(pos); veh.vel.set(0, 0, 0); if (type === 'heli') { veh.pos.y = 24; veh.alt = 24; }
+  state.yaw = yaw; state.pitch = type === 'heli' ? -0.35 : 0.02;
+  vm.visible = false; $('crosshair').classList.add('veh');
+  $('ammo').querySelector('small').textContent = type === 'tank' ? '120mm 주포 · 기관총' : '기관포 · 로켓';
+  $('hp').querySelector('small').textContent = type === 'tank' ? '전차 장갑' : '기체 내구도';
+  audio.engine(type, 0);
+  document.body.classList.add('inveh');
+}
+function exitVehicle(park = false) {
+  if (!veh.on) return;
+  veh.on = false;
+  if (veh.model) {
+    veh.model.root.visible = park;
+    if (park) { const A = war.area; veh.model.burn(false); veh.model.root.position.set(A.start.x + 8, veh.type === 'heli' ? 1.4 : 0, A.start.z - 5); veh.model.root.rotation.y = 0.5; if (veh.model.body) veh.model.body.rotation.set(0, 0, 0); if (veh.model.turret) veh.model.turret.rotation.y = 0; }
+  }
+  vm.visible = true; $('crosshair').classList.remove('veh');
+  $('ammo').querySelector('small').textContent = 'AK · 7.62'; $('hp').querySelector('small').textContent = '체력';
+  audio.engine(null);
+  document.body.classList.remove('inveh');
+  camera.fov = 70; camera.updateProjectionMatrix();
+}
+// what the crosshair is pointing at (vehicles, troopers, walls, ground)
+const aimRay = new THREE.Raycaster();
+function aimHit(far = 300, spread = 0) {
+  const dir = _a.set((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, -1).normalize().applyQuaternion(camera.quaternion).clone();
+  const o = camera.getWorldPosition(new THREE.Vector3());
+  aimRay.set(o, dir); aimRay.far = far;
+  const list = [];
+  for (const k in tpool) for (const t of tpool[k]) if (t.inUse && t.alive) list.push(t.root);
+  for (const f of foes) if (!f.dead) list.push(f.model.root);
+  if (world.front && world.front.group.visible) list.push(world.front.group);
+  const hits = aimRay.intersectObjects(list, true).filter(h => !h.object.isSprite && !h.object.isLine && visibleChain(h.object));
+  let h = hits[0];
+  // ground plane
+  if (dir.y < -1e-3) { const tg = -o.y / dir.y; if (tg < far && (!h || tg < h.distance)) h = { point: o.clone().addScaledVector(dir, tg), distance: tg, object: null }; }
+  if (!h) h = { point: o.clone().addScaledVector(dir, far), distance: far, object: null };
+  h.dir = dir;
+  return h;
+}
+function foeOf(obj) { const u = obj?.userData; const m = u && (u.tank || u.heli || u.aa); return m ? foes.find(f => f.model === m) : null; }
+// bullets from the vehicle's machine gun / cannon
+function vehBullet(from, spread, dmgFoe, splash) {
+  const h = aimHit(260, spread);
+  tracer(from, h.point);
+  const t = h.object?.userData.trooper;
+  if (t) { hitTrooper(t, !!h.object.userData.head); return; }
+  const f = foeOf(h.object);
+  if (f) { damageFoe(f, dmgFoe); return; }
+  if (h.object || h.point.y < 0.5) dustPuff(h.point.clone().setY(Math.max(0.05, h.point.y)), new THREE.Vector3(0, 1, 0));
+  if (splash) for (const e of war.enemies) if (e.alive && e.root.position.distanceTo(h.point) < splash) { if (e.damage(1)) onEnemyKilled(e, true); }
+}
+function heavyImpact(h, power, radius, dmg) {
+  const f = foeOf(h.object);
+  if (f) damageFoe(f, power);
+  explode(h.point.clone(), dmg, radius, { byPlayer: true, skip: f, vdmg: power * 0.5 });
+}
+function tankCannon() {
+  const T = veh.model; veh.reload = 2.1;
+  const m = T.muzzle.getWorldPosition(new THREE.Vector3());
+  const h = aimHit(300, 0.002);
+  T.recoil = 1; state.shake = Math.max(state.shake, 0.9); audio.cannon(); muzzleBlast(m, 1.4);
+  launch(m, h.point, 340, 'shell', () => heavyImpact(h, 1, 4.5, 60));
+}
+function heliRocket() {
+  const H = veh.model; veh.rocketCd = 0.32; veh.rockets--;
+  const pod = H.pods[veh.podI++ % 2].getWorldPosition(new THREE.Vector3());
+  const h = aimHit(320, 0.006);
+  audio.rocket(); muzzleBlast(pod, 0.5);
+  launch(pod, h.point, 150, 'rocket', () => heavyImpact(h, 1, 5.5, 60));
+}
+function updateVehicle(dt) {
+  const sens = 0.0022;
+  state.yaw -= mouseDX * sens; state.pitch -= mouseDY * sens; mouseDX = mouseDY = 0;
+  let thr = 0, side = 0;
+  if (keys.KeyW || keys.ArrowUp) thr += 1; if (keys.KeyS || keys.ArrowDown) thr -= 1;
+  if (keys.KeyA || keys.ArrowLeft) side -= 1; if (keys.KeyD || keys.ArrowRight) side += 1;
+  if (touch.move.active) { thr += touch.move.y; side += touch.move.x; }
+  thr = clamp(thr, -1, 1); side = clamp(side, -1, 1);
+  if (war.down) thr = side = 0;
+  const B = war.area.field;
+  if (veh.type === 'tank') {
+    const T = veh.model;
+    state.pitch = clamp(state.pitch, -0.2, 0.32);
+    const target = thr > 0 ? thr * 10 : thr * 4.5;
+    veh.speed += clamp(target - veh.speed, -dt * 7, dt * 3.5);
+    veh.yaw -= side * dt * 0.85 * (veh.speed < -0.5 ? -1 : 1);
+    veh.pos.x -= Math.sin(veh.yaw) * veh.speed * dt; veh.pos.z -= Math.cos(veh.yaw) * veh.speed * dt;
+    veh.pos.x = clamp(veh.pos.x, B.minX, B.maxX); veh.pos.z = clamp(veh.pos.z, B.minZ, B.maxZ);
+    pushOut(veh.pos, T.radius, true);
+    for (const f of foes) if (f.kind === 'tank') { const dx = veh.pos.x - f.pos.x, dz = veh.pos.z - f.pos.z, d = Math.hypot(dx, dz), m = 5; if (d < m && d > 0.01) { veh.pos.x = f.pos.x + dx / d * m; veh.pos.z = f.pos.z + dz / d * m; veh.speed *= 0.5; } }
+    T.root.position.copy(veh.pos); T.root.rotation.y = veh.yaw;
+    T.hull.rotation.x = clamp(-(target - veh.speed) * 0.006, -0.04, 0.04) + Math.sin(elapsed * 23) * 0.002 * Math.abs(veh.speed) / 10;
+    const d = wrapA(state.yaw - veh.yaw - T.turret.rotation.y);
+    T.turret.rotation.y += clamp(d, -dt * 2.2, dt * 2.2);
+    T.gun.rotation.x = clamp(state.pitch + 0.06, -0.08, 0.3);
+    T.update(dt);
+    audio.engine('tank', Math.abs(veh.speed) / 10);
+    veh.reload -= dt;
+    if (!war.down) {
+      if (input.primary && veh.reload <= 0) tankCannon();
+      veh.mgT -= dt;
+      if (input.secondary && veh.mgT <= 0) { veh.mgT = 0.085; warGunSound(veh.pos); vehBullet(T.coax.getWorldPosition(_b), 0.02, 0.02, 0); }
+    }
+    $('ammoNow').textContent = veh.reload > 0 ? '장전' : '발사'; $('ammoRes').textContent = veh.reload > 0 ? veh.reload.toFixed(1) + 's' : '준비';
+    const dir = _c.set(-Math.sin(state.yaw) * Math.cos(state.pitch), Math.sin(state.pitch), -Math.cos(state.yaw) * Math.cos(state.pitch));
+    const piv = _b.copy(veh.pos).setY(3.3);
+    camera.position.copy(piv).addScaledVector(dir, -9.5).add(_a.set(0, 1.4, 0)); camera.position.y = Math.max(1.2, camera.position.y);
+    camera.lookAt(piv.addScaledVector(dir, 40));
+  } else {
+    const H = veh.model;
+    state.pitch = clamp(state.pitch, -1.1, 0.25);
+    veh.yaw += wrapA(state.yaw - veh.yaw) * (1 - Math.exp(-dt * 2.2));
+    const fwd = _a.set(-Math.sin(veh.yaw), 0, -Math.cos(veh.yaw)), right = _b.set(-fwd.z, 0, fwd.x);
+    const wish = _c.set(0, 0, 0).addScaledVector(fwd, thr * 24).addScaledVector(right, side * 14);
+    veh.vel.lerp(wish, 1 - Math.exp(-dt * 1.3));
+    if (keys.KeyE) veh.alt = Math.min(48, veh.alt + dt * 8); if (keys.KeyQ) veh.alt = Math.max(13, veh.alt - dt * 8);
+    veh.pos.addScaledVector(veh.vel, dt);
+    // soft border: steer back in
+    const out = veh.pos.x < B.minX || veh.pos.x > B.maxX || veh.pos.z < B.minZ || veh.pos.z > B.maxZ;
+    if (out) { veh.vel.x += (clamp(veh.pos.x, B.minX, B.maxX) - veh.pos.x) * dt * 2; veh.vel.z += (clamp(veh.pos.z, B.minZ, B.maxZ) - veh.pos.z) * dt * 2; if (!veh.outWarn) { veh.outWarn = true; hint('작전 구역을 벗어나고 있다! 기수를 돌려라', 2.5); setTimeout(() => { veh.outWarn = false; }, 3000); } }
+    veh.pos.y += (veh.alt + Math.sin(elapsed * 1.3) * 0.4 - veh.pos.y) * (1 - Math.exp(-dt * 1.5));
+    if (war.down) veh.pos.y = Math.max(1, veh.pos.y - dt * 12);
+    const fv = veh.vel.dot(fwd), rv = veh.vel.dot(right);
+    H.root.position.copy(veh.pos); H.root.rotation.y = veh.yaw;
+    H.body.rotation.x += (-fv * 0.011 - H.body.rotation.x) * (1 - Math.exp(-dt * 3));
+    H.body.rotation.z += (-rv * 0.022 - H.body.rotation.z) * (1 - Math.exp(-dt * 3));
+    H.update(dt, war.down ? 0.3 : 1);
+    audio.engine('heli', veh.vel.length() / 24);
+    veh.rocketCd -= dt; veh.rocketT += dt; if (veh.rocketT > 1.6 && veh.rockets < 14) { veh.rocketT = 0; veh.rockets++; }
+    if (!war.down) {
+      veh.mgT -= dt;
+      if (input.primary && veh.mgT <= 0) { veh.mgT = 0.07; warGunSound(veh.pos); vehBullet(H.gunMuzzle.getWorldPosition(_b.clone()), 0.016, 0.07, 1.4); }
+      if (input.secondary && veh.rocketCd <= 0 && veh.rockets > 0) heliRocket();
+    }
+    $('ammoNow').textContent = veh.rockets; $('ammoRes').textContent = '로켓';
+    const dir = new THREE.Vector3(-Math.sin(state.yaw) * Math.cos(state.pitch), Math.sin(state.pitch), -Math.cos(state.yaw) * Math.cos(state.pitch));
+    const piv = veh.pos.clone().setY(veh.pos.y + 1.5);
+    camera.position.copy(piv).addScaledVector(dir, -15).add(new THREE.Vector3(0, 3.2, 0));
+    camera.lookAt(piv.addScaledVector(dir, 60));
+  }
+  if (state.shake > 0.001) { camera.position.x += (Math.random() - 0.5) * state.shake * 0.2; camera.position.y += (Math.random() - 0.5) * state.shake * 0.2; state.shake *= Math.exp(-dt * 6); }
+  if (Math.abs(camera.fov - 70) > 0.01) { camera.fov = 70; camera.updateProjectionMatrix(); }
+  state.pos.set(veh.pos.x, 0, veh.pos.z);
+  veh.shadowT -= dt; if (veh.shadowT <= 0) { veh.shadowT = 0.6; world.setFocus(veh.pos.x, veh.pos.z); }
+}
+// push a point out of solid colliders (tanks roll over sandbags)
+function pushOut(p, r, overCover = false) {
+  for (const c of world.colliders) {
+    if (c.type === 'circle') { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r; if (d < m && d > 1e-4) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; } continue; }
+    if (overCover && c.cover) continue;
+    if (p.x > c.minX - r && p.x < c.maxX + r && p.z > c.minZ - r && p.z < c.maxZ + r) {
+      const pen = [p.x - (c.minX - r), (c.maxX + r) - p.x, p.z - (c.minZ - r), (c.maxZ + r) - p.z];
+      const i = pen.indexOf(Math.min(...pen));
+      if (i === 0) p.x = c.minX - r; else if (i === 1) p.x = c.maxX + r; else if (i === 2) p.z = c.minZ - r; else p.z = c.maxZ + r;
+    }
+  }
+}
+
+// --- field troopers: they roam, pick the nearest opponent, fight, and respawn (both sides)
+function fieldSpawn(team) {
+  const C = war.cfg, A = war.area;
+  const t = trooper(team === 'ally' ? 'ally' : (C.faction || 'enemy'));
+  t.isTrooper = true; t.team = team;
+  const z = team === 'ally' ? A.allySpawn : A.enemySpawn;
+  t.root.position.set(rnd(z[0], z[1]), 0, rnd(z[2], z[3]));
+  t.root.rotation.y = team === 'ally' ? Math.PI : 0;
+  t.hp = team === 'ally' ? 2 : (C.hp || 2);
+  if (team === 'enemy' && C.elite && Math.random() < C.elite) { t.elite = true; t.hp += 2; t.root.scale.setScalar(1.06); }
+  if (team === 'enemy' && C.at && Math.random() < C.at) t.at = true;
+  t.speed = rnd(3.2, 4.0); t.fireT = rnd(1, 3); t.burst = 0; t.kneel = Math.random() < 0.5;
+  t.mode = 'move'; t.moveTo = fieldWaypoint(t); t.holdT = 0; t.stuckT = 0; t.last = t.root.position.clone(); t.atT = rnd(4, 8);
+  (team === 'ally' ? war.allies : war.enemies).push(t);
+  return t;
+}
+function fieldWaypoint(t) {
+  const A = war.area, F = A.troopField || A.field, p = t.root.position;
+  if (war.mode === 'armor' && t.team === 'enemy') { // hunt the tank from medium range
+    const a = Math.atan2(p.x - veh.pos.x, p.z - veh.pos.z) + rnd(-0.7, 0.7), r = rnd(18, 34);
+    return new THREE.Vector3(clamp(veh.pos.x + Math.sin(a) * r, F.minX, F.maxX), 0, clamp(veh.pos.z + Math.cos(a) * r, F.minZ, F.maxZ));
+  }
+  if (war.mode === 'air' && t.team === 'enemy' && t.home) return new THREE.Vector3(t.home.x + rnd(-9, 9), 0, t.home.z + rnd(-9, 9));
+  const dir = t.team === 'ally' ? -1 : 1;
+  let z = p.z + dir * rnd(5, 13), x = p.x + rnd(-9, 9);
+  if (z < F.minZ + 2 || z > F.maxZ - 2) { z = rnd(F.minZ + (F.maxZ - F.minZ) * 0.25, F.maxZ - (F.maxZ - F.minZ) * 0.25); x = rnd(F.minX, F.maxX); }
+  return new THREE.Vector3(clamp(x, F.minX, F.maxX), 0, clamp(z, F.minZ, F.maxZ));
+}
+const PLAYER_ENT = { player: true };
+function fieldTargets(team) {
+  if (team === 'enemy') {
+    const l = war.allies.filter(a => a.alive);
+    for (const s of alive(war.named)) l.push(s);
+    l.push(PLAYER_ENT);
+    for (const f of foes) if (f.team === 'ally' && !f.dead) l.push(f);
+    return l;
+  }
+  return war.enemies.filter(e => e.alive);
+}
+function entPos(e, out) {
+  if (e.player) return veh.on ? out.copy(veh.pos).setY(veh.type === 'heli' ? veh.pos.y : 1.8) : out.set(state.pos.x, 1.3, state.pos.z);
+  if (e.kind) return out.copy(e.pos).setY(e.kind === 'heli' ? e.pos.y : 1.5);
+  return out.copy(e.root.position).setY(1.2);
+}
+function updateFieldTroopers(dt) {
+  const C = war.cfg;
+  const tgtE = fieldTargets('enemy'), tgtA = fieldTargets('ally');
+  const pSpeed = veh.on ? Math.abs(veh.speed) + veh.vel.length() : state.vel.length();
+  for (const t of [...war.enemies, ...war.allies]) {
+    if (!t.alive || t.named) continue;
+    const p = t.root.position;
+    pushOut(p, 0.35);
+    // stuck / arrived
+    t.stuckT += dt;
+    if (t.stuckT > 1.5) { if (t.moveTo && p.distanceTo(t.last) < 0.8) t.moveTo = fieldWaypoint(t); t.last.copy(p); t.stuckT = 0; }
+    t.scanT = (t.scanT ?? 0) - dt;
+    if (t.scanT <= 0) {
+      t.scanT = rnd(0.4, 0.9);
+      const list = t.team === 'enemy' ? tgtE : tgtA;
+      let best = null, bd = war.mode === 'air' ? 85 : 48;
+      for (const e of list) { const d = entPos(e, _a).distanceTo(p); if (d < bd) { bd = d; best = e; } }
+      // the player is a favourite target
+      if (t.team === 'enemy' && best && !best.player && Math.random() < (C.focus ?? 0.4) && entPos(PLAYER_ENT, _a).distanceTo(p) < 55) best = PLAYER_ENT;
+      t.tgt = best; t.tgtD = bd;
+    }
+    if (t.tgt && !t.tgt.player && (t.tgt.dead === true || (t.tgt.isTrooper && !t.tgt.alive))) t.tgt = null;
+    if (t.mode === 'move') {
+      if (!t.moveTo) t.moveTo = fieldWaypoint(t);
+      if (t.tgt && t.tgtD < 34 && Math.random() < dt * 0.8) { t.mode = 'hold'; t.holdT = rnd(2.5, 6); t.moveTo = null; t.kneel = Math.random() < 0.55; }
+    } else {
+      t.holdT -= dt;
+      if (t.holdT <= 0) { t.mode = 'move'; t.moveTo = fieldWaypoint(t); }
+    }
+    if (!t.tgt) continue;
+    const tp = entPos(t.tgt, _b);
+    if (!t.moveTo) t.faceTo(tp, Math.min(1, dt * 6));
+    // anti-tank rocket
+    if (t.at && (war.mode === 'armor' && t.tgt.player || t.tgt.kind === 'tank')) {
+      t.atT -= dt;
+      if (t.atT <= 0 && t.tgtD < 45) {
+        t.atT = rnd(7, 11); t.faceTo(tp, 1); t.shootFx();
+        const m = t.muzzleWorld(new THREE.Vector3()); audio.rocket();
+        const hit = Math.random() < (C.atAcc ?? 0.45) * (pSpeed > 4 ? 0.6 : 1);
+        const end = tp.clone().add(new THREE.Vector3(rnd(-1, 1), rnd(-0.5, 0.3), rnd(-1, 1)).multiplyScalar(hit ? 0.5 : 6)); end.y = Math.max(0.2, end.y);
+        launch(m, end, 60, 'rocket', pt => explode(pt, hit ? (C.atDmg ?? 12) : 6, 3.5, { team: 'enemy', vdmg: 0.34 }));
+        continue;
+      }
+    }
+    t.fireT -= dt * (t.moveTo ? 0.5 : 1);
+    if (t.fireT > 0) continue;
+    if (t.burst <= 0) t.burst = 1 + Math.floor(Math.random() * 3);
+    t.burst--; t.fireT = t.burst > 0 ? 0.13 : (C.fireGap || 2.2) * rnd(0.7, 1.3) * (t.team === 'ally' ? 1.1 : 1);
+    const d = t.tgtD;
+    if (d > (war.mode === 'air' ? 85 : 55)) continue;
+    t.shootFx(); warGunSound(p);
+    const m = t.muzzleWorld(_m);
+    if (t.tgt.player) {
+      if (war.invuln > 0) { tracer(m, tp.clone().add(new THREE.Vector3(rnd(-2, 2), rnd(-1, 1), rnd(-2, 2)))); continue; }
+      let pr = (C.acc || 0.12) * clamp(1.5 - d / 35, 0.3, 1.3) * (t.elite ? 1.3 : 1) * (t.boss ? 1.6 : 1);
+      if (!veh.on && pSpeed > 2.5) pr *= 0.6;
+      const cov = !veh.on && inCover(p); if (cov) pr *= 0.22;
+      const hit = Math.random() < pr;
+      tracer(m, tp.clone().add(new THREE.Vector3(rnd(-1, 1), rnd(-0.8, 0.6), rnd(-1, 1)).multiplyScalar(hit ? 0.2 : 1.8)));
+      if (hit) hurtPlayer(veh.on ? (C.vehDmg ?? 1) : (C.dmg || 8) * (t.boss ? 1.5 : 1));
+    } else {
+      tracer(m, tp.clone().add(new THREE.Vector3(rnd(-0.6, 0.6), rnd(-0.4, 0.4), rnd(-0.6, 0.6))));
+      if (t.tgt.kind) continue; // rifles do nothing to vehicles
+      const acc = (t.team === 'ally' ? (C.allyAcc ?? 0.15) : (C.tAcc ?? 0.15)) * clamp(1.4 - d / 40, 0.3, 1.2);
+      if (Math.random() < acc && !t.tgt.boss) {
+        if (t.tgt.isTrooper) { if (t.tgt.damage(1)) { if (t.team === 'ally') onEnemyKilled(t.tgt, false); else onAllyDown(t.tgt); } }
+      }
+    }
+  }
+}
+// named friends in the field: stay near the start line and shoot at the nearest enemy
+function updateNamed(dt) {
+  const live = war.enemies.filter(e => e.alive);
+  for (const a of alive(war.named)) {
+    const pos = a.root.position;
+    a._tgt = a._tgt && a._tgt.alive ? a._tgt : nearest(live, pos, 55);
+    if (!a._tgt) continue;
+    const tp = a._tgt.root.position;
+    const ty = Math.atan2(tp.x - pos.x, tp.z - pos.z); a.root.rotation.y += clamp(wrapA(ty - a.root.rotation.y), -dt * 4, dt * 4);
+    a._fire = (a._fire ?? rnd(0.5, 2)) - dt;
+    if (a._fire > 0) continue;
+    a._fire = rnd(0.9, 1.7); npcShot(a); warGunSound(pos);
+    tracer((a.handRifle?.userData.muzzle || a.bones.head).getWorldPosition(_m), tp.clone().setY(rnd(0.8, 1.6)));
+    if (Math.random() < 0.2 && !a._tgt.boss && a._tgt.damage(1)) onEnemyKilled(a._tgt, false);
+  }
+}
+
+// --- enemy & allied vehicle AI
+function updateFoes(dt) {
+  const C = war.cfg;
+  for (const f of foes) {
+    const M = f.model;
+    if (f.dead) {
+      f.deadT += dt; f.smokeT -= dt;
+      if (f.kind === 'heli' && M.root.position.y > 0.6) { f.pos.y = Math.max(0.6, f.pos.y - dt * 14); M.root.position.y = f.pos.y; M.root.rotation.y += dt * 4; if (f.pos.y <= 0.6 && !f.crashed) { f.crashed = true; explode(f.pos.clone().setY(0.5), 0, 1, { noFoe: true }); } }
+      if (f.smokeT <= 0 && f.deadT < 30) { f.smokeT = 0.18; const s = boomSprite(world.smokeTex, false); s.sp.position.copy(f.pos).setY(f.pos.y + 1.6); s.v.set(rnd(-0.3, 0.3), 2.2, rnd(-0.3, 0.3)); s.life = 3; s.s0 = 1; s.s1 = 5; if (Math.random() < 0.4) { const fl = boomSprite(world.fireTex, true); fl.sp.position.copy(f.pos).setY(f.pos.y + 1.2); fl.v.set(0, 1.5, 0); fl.life = 0.5; fl.s0 = 1.2; fl.s1 = 2.2; } }
+      continue;
+    }
+    // choose target
+    f.tgtT = (f.tgtT ?? 0) - dt;
+    if (f.tgtT <= 0) {
+      f.tgtT = rnd(2, 4);
+      if (f.team === 'enemy') f.tgt = Math.random() < (f.kind === 'aa' || f.kind === 'heli' || war.mode === 'armor' ? 0.8 : 0.4) ? PLAYER_ENT : (pick(foes.filter(o => o.team === 'ally' && !o.dead)) || PLAYER_ENT);
+      else f.tgt = pick(foes.filter(o => o.team === 'enemy' && !o.dead && o.kind !== 'heli')) || nearest(war.enemies.filter(e => e.alive), f.pos, 90);
+    }
+    if (f.tgt && f.tgt.dead === true) f.tgt = null;
+    const tp = f.tgt ? entPos(f.tgt, _b) : null;
+    if (f.kind === 'tank') {
+      // drive
+      if (!f.goal || Math.hypot(f.goal.x - f.pos.x, f.goal.z - f.pos.z) < 3 || (f.reT = (f.reT ?? 10) - dt) < 0) {
+        f.reT = rnd(9, 16);
+        const F = war.area.field;
+        if (f.team === 'enemy') { const a = Math.atan2(f.pos.x - veh.pos.x, f.pos.z - veh.pos.z) + rnd(-0.8, 0.8), r = rnd(30, 50); f.goal = new THREE.Vector3(clamp(veh.pos.x + Math.sin(a) * r, F.minX + 3, F.maxX - 3), 0, clamp(veh.pos.z + Math.cos(a) * r, F.minZ + 3, F.maxZ - 3)); }
+        else f.goal = new THREE.Vector3(clamp(f.pos.x + rnd(-10, 10), F.minX + 3, F.maxX - 3), 0, clamp(f.pos.z - rnd(4, 12), F.minZ + 10, F.maxZ - 3));
+      }
+      const ga = Math.atan2(-(f.goal.x - f.pos.x), -(f.goal.z - f.pos.z));
+      const da = wrapA(ga - f.yaw); f.yaw += clamp(da, -dt * 0.6, dt * 0.6);
+      const sp = (f.team === 'enemy' ? (C.tankSpeed ?? 4.5) : 3.5) * clamp(1 - Math.abs(da) * 0.8, 0.15, 1);
+      f.pos.x -= Math.sin(f.yaw) * sp * dt; f.pos.z -= Math.cos(f.yaw) * sp * dt;
+      pushOut(f.pos, 2.6, true);
+      for (const o of foes) if (o !== f && o.kind === 'tank') { const dx = f.pos.x - o.pos.x, dz = f.pos.z - o.pos.z, d = Math.hypot(dx, dz); if (d < 5.5 && d > 0.01) { f.pos.x = o.pos.x + dx / d * 5.5; f.pos.z = o.pos.z + dz / d * 5.5; } }
+      if (veh.on && veh.type === 'tank') { const dx = f.pos.x - veh.pos.x, dz = f.pos.z - veh.pos.z, d = Math.hypot(dx, dz); if (d < 5.2 && d > 0.01) { f.pos.x = veh.pos.x + dx / d * 5.2; f.pos.z = veh.pos.z + dz / d * 5.2; } }
+      M.root.position.copy(f.pos); M.root.rotation.y = f.yaw; M.update(dt);
+      M.hull.rotation.x = Math.sin(elapsed * 20 + f.pos.x) * 0.003;
+      if (!tp) continue;
+      const ta = Math.atan2(-(tp.x - f.pos.x), -(tp.z - f.pos.z)) - f.yaw;
+      const td = wrapA(ta - M.turret.rotation.y); M.turret.rotation.y += clamp(td, -dt * 0.9, dt * 0.9);
+      f.fireT -= dt;
+      const dist = Math.hypot(tp.x - f.pos.x, tp.z - f.pos.z);
+      if (f.fireT <= 0 && Math.abs(td) < 0.06 && dist < 95) {
+        f.fireT = (f.team === 'enemy' ? (C.tankGap ?? 5) : 6) * rnd(0.8, 1.25);
+        M.recoil = 1; const m = M.muzzle.getWorldPosition(new THREE.Vector3()); muzzleBlast(m, 1.2);
+        audio.cannon && (camera.position.distanceTo(m) < 60 ? audio.cannon() : audio.explosion(0.3));
+        if (f.team === 'enemy' && f.tgt.player) {
+          const pr = (C.tankAcc ?? 0.3) * clamp(1.4 - dist / 80, 0.4, 1.2) * (Math.abs(veh.speed) > 5 ? 0.65 : 1);
+          const hit = Math.random() < pr;
+          const end = tp.clone().add(new THREE.Vector3(rnd(-1, 1), rnd(-0.5, 0.5), rnd(-1, 1)).multiplyScalar(hit ? 0.4 : 7)); end.y = Math.max(0.1, end.y);
+          launch(m, end, 260, 'shell', pt => explode(pt, hit ? (C.tankDmg ?? 18) : 10, 4, { team: 'enemy', noFoe: true }));
+        } else if (f.tgt.kind) {
+          const hit = Math.random() < (f.team === 'ally' ? (C.allyTankAcc ?? 0.22) : 0.3);
+          const end = tp.clone().add(new THREE.Vector3(rnd(-5, 5), 0, rnd(-5, 5)).multiplyScalar(hit ? 0 : 1)); end.y = Math.max(0.1, hit ? end.y : 0.1);
+          const tgt = f.tgt;
+          launch(m, end, 260, 'shell', pt => { explode(pt, 0, 4, { team: f.team, noFoe: true }); if (hit && tgt.team !== f.team) damageFoe(tgt, f.team === 'enemy' ? 0.25 : 1, false); });
+        } else {
+          launch(m, tp.clone().setY(0.3), 260, 'shell', pt => explode(pt, 0, 4, { team: f.team, noFoe: true }));
+        }
+      }
+    } else if (f.kind === 'aa') {
+      if (!tp || !f.tgt.player) continue;
+      const dist = tp.distanceTo(f.pos);
+      const ta = Math.atan2(-(tp.x - f.pos.x), -(tp.z - f.pos.z));
+      M.turret.rotation.y += clamp(wrapA(ta - M.turret.rotation.y), -dt * 1.6, dt * 1.6);
+      M.gun.rotation.x = clamp(Math.atan2(tp.y - 1.4, Math.hypot(tp.x - f.pos.x, tp.z - f.pos.z)), 0, 1.3);
+      f.fireT -= dt;
+      if (f.fireT <= 0 && dist < 130) {
+        if (!f.burst) { f.burst = 6; f.hitThis = Math.random() < (C.aaAcc ?? 0.25) * clamp(1.5 - dist / 110, 0.4, 1.2) * (veh.vel.length() > 12 ? 0.6 : 1); }
+        f.burst--; f.fireT = f.burst > 0 ? 0.11 : (C.aaGap ?? 2.6) * rnd(0.8, 1.2);
+        const mz = M.muzzles[f.burst % 2].getWorldPosition(new THREE.Vector3());
+        tracer(mz, tp.clone().add(new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(f.hitThis ? 1 : 7)));
+        warGunSound(f.pos);
+        if (f.hitThis && war.invuln <= 0) { hurtPlayer((C.aaDmg ?? 9) / 6); if (f.burst === 0) { const b = boomSprite(world.fireTex, true); b.sp.position.copy(tp); b.v.set(0, 0, 0); b.life = 0.25; b.s0 = 1; b.s1 = 2.5; } }
+      }
+    } else if (f.kind === 'heli') {
+      // orbit and strafe
+      f.ang = (f.ang ?? rnd(0, 6.28)) + dt * (f.orbitSpeed ?? 0.25);
+      const cx = f.center.x, cz = f.center.z, r = f.orbitR ?? 40;
+      const goal = _a.set(cx + Math.cos(f.ang) * r, f.alt ?? 26, cz + Math.sin(f.ang) * r);
+      const prev = f.pos.clone();
+      f.pos.lerp(goal, 1 - Math.exp(-dt * 0.8));
+      const v = f.pos.clone().sub(prev);
+      const look = tp && tp.distanceTo(f.pos) < 90 ? tp : f.pos.clone().add(v);
+      const ya = Math.atan2(-(look.x - f.pos.x), -(look.z - f.pos.z));
+      f.yaw += clamp(wrapA(ya - f.yaw), -dt * 1.5, dt * 1.5);
+      M.root.position.copy(f.pos); M.root.rotation.y = f.yaw; M.body.rotation.x = -0.12; M.body.rotation.z = Math.sin(f.ang) * 0.08;
+      M.update(dt);
+      f.fireT -= dt;
+      if (tp && f.fireT <= 0 && tp.distanceTo(f.pos) < 85) {
+        if (!f.burst) { f.burst = 8; f.hitThis = Math.random() < (C.heliAcc ?? 0.3); }
+        f.burst--; f.fireT = f.burst > 0 ? 0.08 : (C.heliGap ?? 3.2) * rnd(0.8, 1.2);
+        const mz = M.gunMuzzle.getWorldPosition(new THREE.Vector3());
+        tracer(mz, tp.clone().add(new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(f.hitThis ? 0.8 : 6)));
+        warGunSound(f.pos);
+        if (f.hitThis && f.tgt.player && war.invuln <= 0) hurtPlayer((C.heliDmg ?? 10) / 8);
+      }
+    }
+  }
+}
+
+// --- ambient air support: allied helicopters sweep the enemy side and fire rockets (purely helpful set dressing)
+const ambient = { t: 8, items: [] };
+function updateAmbient(dt) {
+  if (!war.cfg?.airSupport) return;
+  ambient.t -= dt;
+  if (ambient.t <= 0 && ambient.items.length < 2) {
+    ambient.t = rnd(14, 24);
+    const m = vehicleModel('heli', 'ally');
+    const A = war.area, side = Math.random() < 0.5 ? -1 : 1;
+    const z = A.enemySpawn ? rnd(A.enemySpawn[2] - 6, A.enemySpawn[3] + 18) : A.center.z - 30;
+    const it = { m, p: new THREE.Vector3(A.center.x + side * 140, rnd(30, 42), z), v: new THREE.Vector3(-side * rnd(30, 38), 0, rnd(-3, 3)), fireT: 1.5 };
+    m.root.position.copy(it.p); m.root.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    ambient.items.push(it);
+    if (Math.random() < 0.5) setTimeout(() => feed('📻 아군 헬기 지원 도착', 'radio'), 300);
+  }
+  for (let i = ambient.items.length - 1; i >= 0; i--) {
+    const it = ambient.items[i];
+    it.p.addScaledVector(it.v, dt); it.m.root.position.copy(it.p); it.m.body.rotation.x = -0.14; it.m.update(dt);
+    if (Math.abs(it.p.x - war.area.center.x) < 45) {
+      it.fireT -= dt;
+      if (it.fireT <= 0) {
+        it.fireT = rnd(0.6, 1.2);
+        const tgt = pick(war.enemies.filter(e => e.alive && Math.abs(e.root.position.x - it.p.x) < 50));
+        if (tgt) { const pod = it.m.pods[Math.random() < 0.5 ? 0 : 1].getWorldPosition(new THREE.Vector3()); const end = tgt.root.position.clone().add(new THREE.Vector3(rnd(-3, 3), 0, rnd(-3, 3))); launch(pod, end, 120, 'rocket', pt => explode(pt, 0, 4, { team: 'ally', noFoe: true })); }
+      }
+    }
+    if (Math.abs(it.p.x - war.area.center.x) > 160) { it.m.inUse = false; it.m.root.visible = false; ambient.items.splice(i, 1); }
+  }
+}
+function clearAmbient() { for (const it of ambient.items) { it.m.inUse = false; it.m.root.visible = false; } ambient.items.length = 0; ambient.t = 6; }
+
+// --- player down in the field: respawn (deathmatch-style) instead of restarting
+async function fieldDown() {
+  war.down = true;
+  if (veh.on) { explode(veh.pos.clone(), 0, 1, { noFoe: true }); veh.model.burn(true); hint(veh.type === 'tank' ? '<b>전차 격파!</b> 예비 전차로 다시 출격한다' : '<b>헬기 격추!</b> 예비 기체로 다시 출격한다', 3.5); await wait(veh.type === 'heli' ? 2.2 : 1.2); }
+  else hint('<b>쓰러졌다!</b> 3초 뒤 아군 진영에서 다시 싸운다', 3.5);
+  war.theirs++; war.deaths++;
+  if (war.mode === 'dm') feed('적 ▸ <b>김민준</b>', 'bad');
+  await fade(1, 0.6);
+  await wait(1.2);
+  const A = war.area;
+  state.hp = 100; state.ammo = 30; state.reserve = Math.max(state.reserve, 210); state.reloading = 0;
+  if (veh.on) { enterVehicle(veh.type, A.start, A.startYaw ?? 0); }
+  else { state.pos.copy(A.start); state.vel.set(0, 0, 0); state.yaw = A.startYaw ?? 0; state.pitch = 0; }
+  // clear enemies camping right at the respawn point
+  for (const e of war.enemies) if (e.alive && e.root.position.distanceTo(A.start) < 14) { e.inUse = false; e.root.visible = false; e.state = 'dead'; }
+  war.invuln = 3;
+  await fade(0, 0.6);
+  war.down = false;
+}
+
+// --- one field battle; resolves when the objective is met
+const FIELD_DEFAULTS = { dm: { enemies: 9, allies: 7 }, armor: { enemies: 7, allies: 4 }, air: { enemies: 12, allies: 6 } };
+async function fieldBattle(C) {
+  const A = war.area;
+  freeTroopers(); clearFoes(); clearAmbient();
+  Object.assign(war, { cfg: C, mode: C.mode, active: true, won: false, kills: 0, ours: 0, theirs: 0, deaths: 0, hitT: 9, shellT: 6, boss: null, bossSpawned: false, deadAllies: 0, foeKills: {}, invuln: 2, timeLeft: C.survive || 0, spawnA: 0, spawnE: 0, foeT: 1, objT: 0 });
+  const D = FIELD_DEFAULTS[C.mode];
+  C.enemies ??= D.enemies; C.allies ??= D.allies;
+  state.bounds = A.field;
+  // named friends dig in near the start line
+  war.named = C.named || [];
+  war.named.forEach((s, i) => {
+    s.root.visible = true; s.override = null; s.walk = null; s.root.rotation.x = 0; s.root.position.y = 0; s.setOutfit('army'); s.setGear(true);
+    const side = i % 2 ? 1 : -1, k = Math.floor(i / 2) + 1;
+    s.root.position.set(A.namedAt.x + side * (1.6 + k * 1.6), 0, A.namedAt.z); s.root.rotation.y = Math.PI; armed(s, true);
+  });
+  // vehicles
+  if (C.mode === 'armor') {
+    enterVehicle('tank', A.start, A.startYaw ?? 0);
+    for (let i = 0; i < (C.allyTanks ?? 0); i++) addFoe('tank', 'ally', A.start.clone().add(new THREE.Vector3((i % 2 ? 1 : -1) * (9 + 4 * Math.floor(i / 2)), 0, 3)), { hp: 99 });
+    war.tanksLeft = C.tanks ?? 99;
+  } else if (C.mode === 'air') {
+    enterVehicle('heli', A.start, A.startYaw ?? 0);
+    for (const [x, z] of (C.aaSites || []).slice(0, C.aa ?? 4)) {
+      const p = new THREE.Vector3(A.center.x + x, 0, A.center.z + z);
+      addFoe('aa', 'enemy', p, { hp: 1.6, fireT: rnd(2, 5), yaw: 0 });
+      for (let k = 0; k < 3; k++) { const t = fieldSpawn('enemy'); t.home = p; t.root.position.set(p.x + rnd(-6, 6), 0, p.z + rnd(-6, 6)); t.moveTo = fieldWaypoint(t); }
+    }
+    war.helisLeft = C.helis ?? 0;
+  }
+  for (let i = 0; i < C.allies; i++) { const t = fieldSpawn('ally'); t.root.position.z -= rnd(0, 8); }
+  for (let i = 0; i < Math.ceil(C.enemies * 0.7); i++) fieldSpawn('enemy');
+  if (!veh.on) { state.pos.copy(A.start); state.vel.set(0, 0, 0); state.yaw = A.startYaw ?? 0; state.pitch = 0; camera.position.copy(eyeFromState()); }
+  state.hp = 100; state.ammo = 30; state.reserve = Math.max(state.reserve, 270); state.reloading = 0;
+  camera.fov = 70; camera.updateProjectionMatrix();
+  setCine(false);
+  $('ammo').classList.remove('hidden'); $('hp').classList.remove('hidden');
+  fade(0, 0.6);
+  const tut = {
+    dm: '<b>팀 데스매치!</b> 정해진 전선은 없다 · 마음대로 돌아다니며 싸워라 · <b>마우스를 누르고 있으면 연사</b> · 쓰러져도 아군 진영에서 다시 시작',
+    armor: isTouch ? '<b>전차 탑승!</b> 조이스틱 = 주행 · 화면 드래그 = 포탑 · <b>사격</b> = 120mm 주포 · <b>조준</b> 버튼 누르고 있기 = 기관총' : '<b>전차 탑승!</b> <kbd>W</kbd><kbd>S</kbd> 전진/후진 · <kbd>A</kbd><kbd>D</kbd> 차체 회전 · 마우스 = 포탑 · <b>좌클릭</b> 주포 · <b>우클릭 누르기</b> 기관총',
+    air: isTouch ? '<b>헬기 탑승!</b> 조이스틱 = 비행 · 드래그 = 기수/조준 · <b>사격</b> 누르기 = 기관포 · <b>조준</b> = 로켓' : '<b>헬기 탑승!</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 비행 · <kbd>E</kbd>/<kbd>Q</kbd> 고도 · 마우스 = 조준 · <b>좌클릭 누르기</b> 기관포 · <b>우클릭</b> 로켓',
+  };
+  if (!war.tut) war.tut = {};
+  if (!war.tut[C.mode]) { war.tut[C.mode] = true; hint(tut[C.mode], 11); }
+  await until(() => war.won);
+  war.active = false; setObjective(null); hideHint();
+  shells.forEach(s => s.ring.removeFromParent()); shells.length = 0;
+  for (const P of projs) { P.on = false; P.sp.visible = false; }
+  $('foe').classList.add('hidden'); $('feed').innerHTML = '';
+  war.named.forEach(s => { if (s.aim) s.setAim(false); });
+  exitVehicle(true); clearAmbient();
+  input.primary = input.secondary = false;
+  state.bounds = A.bounds;
+  await wait(1.0);
+}
+function updateField(dt) {
+  const C = war.cfg, A = war.area, playing = state.mode === 'play' && !war.down;
+  updateFoes(dt); updateAmbient(dt);
+  if (!playing) return;
+  war.invuln -= dt;
+  war.hitT += dt; if (war.hitT > (veh.on ? 6 : 4) && state.hp < 100) state.hp = Math.min(100, state.hp + (veh.on ? 5 : 11) * dt);
+  updateFieldTroopers(dt); updateNamed(dt);
+  // reinforcements on both sides
+  const liveE = war.enemies.filter(e => e.alive).length, liveA = war.allies.filter(a => a.alive).length;
+  war.spawnE -= dt; war.spawnA -= dt;
+  if (liveE < C.enemies && war.spawnE <= 0) { war.spawnE = rnd(0.8, 2.2); fieldSpawn('enemy'); }
+  if (liveA < C.allies && war.spawnA <= 0) { war.spawnA = rnd(1.5, 3.5); fieldSpawn('ally'); }
+  if (war.enemies.length > 60) war.enemies = war.enemies.filter(e => e.inUse);
+  if (war.allies.length > 40) war.allies = war.allies.filter(e => e.inUse);
+  // artillery
+  if (C.shells) {
+    war.shellT -= dt;
+    if (war.shellT <= 0) {
+      war.shellT = (1 / C.shells) * rnd(0.6, 1.4);
+      const c = Math.random() < 0.5 ? state.pos : (pick(war.allies.filter(a => a.alive))?.root.position || state.pos);
+      const a = Math.random() * 6.28, r = rnd(3, 12);
+      shellAt(new THREE.Vector3(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r));
+    }
+  }
+  if (C.survive) war.timeLeft -= dt;
+  // mode objectives
+  if (C.mode === 'dm') {
+    if (C.boss && !war.bossSpawned && war.ours >= C.goal * 0.6) {
+      war.bossSpawned = true;
+      const t = fieldSpawn('enemy'); t.boss = true; t.hp = C.boss.hp; t.root.scale.setScalar(1.18); t.speed = 2.6; t.elite = true; war.boss = t;
+      for (let i = 0; i < 3; i++) { const g = fieldSpawn('enemy'); g.elite = true; g.hp += 2; g.root.position.copy(t.root.position).add(new THREE.Vector3(rnd(-3, 3), 0, rnd(-2, 2))); }
+      $('foeName').textContent = C.boss.name; $('foeFill').style.width = '100%'; $('foe').classList.remove('hidden');
+      hint(`<b>${C.boss.name}</b> 등장! 호위병과 함께 전선으로 나왔다`, 4);
+    }
+    if (war.boss) $('foeFill').style.width = Math.max(0, war.boss.hp / C.boss.hp * 100) + '%';
+    const bossDone = !C.boss || (war.bossSpawned && !war.boss?.alive);
+    if (war.ours >= C.goal && bossDone) war.won = true;
+    if (war.theirs >= C.goal) {
+      war.theirs = 0; war.ours = Math.floor(war.ours * 0.5);
+      hint('<b>적이 전선을 밀어붙였다!</b> 아군 점수가 깎였다 — 다시 밀어내라!', 4);
+    }
+  } else if (C.mode === 'armor') {
+    const liveT = foes.filter(f => f.kind === 'tank' && f.team === 'enemy' && !f.dead).length;
+    const killed = war.foeKills.tank || 0;
+    const target = C.survive ? Infinity : C.tanks;
+    war.foeT -= dt;
+    if (liveT < (C.conc ?? 2) && killed + liveT < target && war.foeT <= 0) {
+      war.foeT = rnd(4, 8);
+      const z = A.enemySpawn; addFoe('tank', 'enemy', new THREE.Vector3(rnd(z[0], z[1]), 0, z[2] - 6), { hp: C.tankHp ?? 2, fireT: rnd(4, 7) });
+      feed('⚠ 적 전차 접근!', 'bad');
+    }
+    if (C.survive ? war.timeLeft <= 0 : killed >= C.tanks) war.won = true;
+  } else if (C.mode === 'air') {
+    const aaLeft = foes.filter(f => f.kind === 'aa' && !f.dead).length;
+    const liveH = foes.filter(f => f.kind === 'heli' && f.team === 'enemy' && !f.dead).length;
+    war.foeT -= dt;
+    if (war.helisLeft > 0 && liveH < 2 && war.foeT <= 0 && aaLeft <= (C.aa ?? 4) - 1) {
+      war.foeT = rnd(10, 16); war.helisLeft--;
+      const c = new THREE.Vector3(A.center.x + rnd(-30, 30), 0, A.center.z + rnd(-50, -10));
+      addFoe('heli', 'enemy', c.clone().add(new THREE.Vector3(0, 30, -80)), { hp: 1.4, center: c, alt: rnd(22, 30), orbitR: rnd(30, 45), orbitSpeed: rnd(0.2, 0.32), fireT: 3 });
+      feed('⚠ 적 공격헬기 출현!', 'bad'); hint('<b>적 공격헬기!</b> 로켓이나 기관포로 격추하라', 3);
+    }
+    const helisDone = war.helisLeft <= 0 && liveH === 0;
+    if (aaLeft === 0 && war.kills >= (C.infGoal ?? 0) && helisDone) war.won = true;
+  }
+  // objective text
+  war.objT -= dt;
+  if (war.objT <= 0) {
+    war.objT = 0.25;
+    if (C.mode === 'dm') setObjective(`${C.title} · 아군 ${war.ours} : ${war.theirs} 적 · 목표 ${C.goal}${C.boss ? ' + 지휘관' : ''} · 내 처치 ${war.kills}`);
+    else if (C.mode === 'armor') setObjective(C.survive ? `${C.title} · 버티기 ${Math.max(0, Math.ceil(war.timeLeft))}초 · 전차 격파 ${war.foeKills.tank || 0}` : `${C.title} · 적 전차 ${war.foeKills.tank || 0}/${C.tanks} · 보병 처치 ${war.kills}`);
+    else { const aaLeft = foes.filter(f => f.kind === 'aa' && !f.dead).length; setObjective(`${C.title} · 대공포 ${(C.aa ?? 4) - aaLeft}/${C.aa ?? 4}${C.infGoal ? ` · 보병 ${Math.min(war.kills, C.infGoal)}/${C.infGoal}` : ''}${C.helis ? ` · 적 헬기 ${war.foeKills.heli || 0}/${C.helis}` : ''}`); }
+  }
 }
 
 // ================================================================== CAMPAIGN 2: 하사 → 원수 (war with Japan)
@@ -2137,7 +2838,32 @@ const AREAS = {
       spawns: [[-20, 20, c - 52, c - 48], [-30, -27, c - 40, c - 22], [27, 30, c - 40, c - 22]], posts: [-19, 19, c - 40, c - 12], advanceTo: c - 4,
       allyPosts: [-16, -13, -10, -7.5, -2.5, 2.5, 7.5, 10, 13, 16].map(x => new THREE.Vector3(x, 0, c + 6.9)) };
   },
+  // free-roaming team deathmatch inside the base
+  baseDM() {
+    const B = world.buildBaseWar(), field = { minX: -21, maxX: 21, minZ: -33, maxZ: 12.5 };
+    return { name: 'baseDM', center: new THREE.Vector3(0, 0, -8), bounds: LAYOUT.bounds, field, start: new THREE.Vector3(0, 0, 10), startYaw: 0, namedAt: new THREE.Vector3(0, 0, 7.6), cover: B.cover,
+      allySpawn: [-12, 12, 8, 11.5], enemySpawn: [-18, 18, -33, -29] };
+  },
+  // free-roaming team deathmatch across the whole front
+  frontDM() {
+    const Fr = world.buildFront(), c = Fr.center.z, field = { minX: -30, maxX: 30, minZ: c - 44, maxZ: c + 14 };
+    return { name: 'frontDM', center: Fr.center, bounds: Fr.bounds, field, start: new THREE.Vector3(0, 0, c + 10.5), startYaw: 0, namedAt: new THREE.Vector3(0, 0, c + 7), cover: Fr.cover,
+      allySpawn: [-14, 14, c + 9, c + 13], enemySpawn: [-26, 26, c - 44, c - 40] };
+  },
+  // tank battle: the field reaches back past our trench
+  armor() {
+    const Fr = world.buildFront(), c = Fr.center.z, field = { minX: -32, maxX: 32, minZ: c - 46, maxZ: c + 40 };
+    return { name: 'armor', center: Fr.center, bounds: Fr.bounds, field, start: new THREE.Vector3(0, 0, c + 34), startYaw: 0, namedAt: new THREE.Vector3(0, 0, c + 30), cover: Fr.cover,
+      allySpawn: [-14, 14, c + 20, c + 28], enemySpawn: [-24, 24, c - 46, c - 40] };
+  },
+  // helicopter: a wide air box over the front; the ground fight stays on the battlefield
+  air() {
+    const Fr = world.buildFront(), c = Fr.center.z, field = { minX: -95, maxX: 95, minZ: c - 115, maxZ: c + 62 };
+    return { name: 'air', center: Fr.center, bounds: Fr.bounds, field, troopField: { minX: -30, maxX: 30, minZ: c - 46, maxZ: c + 14 }, start: new THREE.Vector3(0, 0, c + 55), startYaw: 0, namedAt: new THREE.Vector3(0, 0, c + 7), cover: Fr.cover,
+      allySpawn: [-14, 14, c + 8, c + 12], enemySpawn: [-25, 25, c - 46, c - 40] };
+  },
 };
+const AA_SITES = [[-20, -16], [8, -34], [22, -26], [-28, -30], [2, -46]];
 function setupArea(name, mood, peace = false) {
   const A = AREAS[name](peace);
   world.setFocus(A.center.x, A.center.z);
@@ -2146,7 +2872,8 @@ function setupArea(name, mood, peace = false) {
   if (mood === 'night' && !peace) { world.hemi.intensity = 0.34; scene.fog.far = 110; } // battle-lit night (flares, fires): silhouettes stay readable
   if (world.exam) { world.exam.group.visible = false; world.colliders = world.colliders.filter(c => !c.exam); }
   if (world.dojang) world.dojang.group.visible = false;
-  if (world.baseWar) world.baseWar.group.visible = name === 'base' && !peace;
+  if (world.baseWar) world.baseWar.group.visible = name.startsWith('base') && !peace;
+  for (const k in ownModels) ownModels[k].root.visible = false;
   boars.forEach(b => { b.state = 'hidden'; b.root.visible = false; });
   for (const tg of world.targets) { tg.up = false; tg.down = false; tg.targetAngle = -Math.PI / 2; }
   sq.mode = null; state.onBoarKill = null; state.shooting = false; state.melee = false; kickVM.visible = false; setKickButtons(false);
@@ -2322,7 +3049,7 @@ async function chapter6() { // 하사 → 중사: night exercise against the red
 }
 
 // ---------- war chapters
-async function warIntro(area, mood) { await fade(1, 0.8); setCine(true); resetCast(); freeTroopers(); return setupArea(area, mood); }
+async function warIntro(area, mood) { await fade(1, 0.8); setCine(true); resetCast(); freeTroopers(); clearFoes(); clearAmbient(); return setupArea(area, mood); }
 
 async function chapter7() { // 중사 → 상사: the war begins at the base
   saveCheckpoint('war1');
@@ -2347,7 +3074,7 @@ async function chapter7() { // 중사 → 상사: the war begins at the base
   ]);
   general.root.visible = false;
   await fade(1, 0.5);
-  await battle({ title: '기지 방어', waves: [5, 6, 7], acc: 0.12, dmg: 7, fireGap: 2.4, allies: 6, named: [F[7], F[2], F[4], F[3]], shells: 0.04, shellDmg: 35 });
+  await battle({ title: '기지 방어', waves: [5, 6, 7], acc: 0.12, dmg: 7, fireGap: 2.4, allies: 6, named: [F[7], F[2], F[4], F[3]], shells: 0.04, shellDmg: 35, airSupport: true });
   setCine(true);
   explode(off(A, 2.2, 1.0), 0);
   await wait(0.6);
@@ -2365,16 +3092,16 @@ async function chapter7() { // 중사 → 상사: the war begins at the base
 
 async function chapter8() { // 상사 → 원사: night attack
   saveCheckpoint('war2');
-  const A = await warIntro('base', 'night');
+  const A = await warIntro('baseDM', 'night');
   await caption('그날 밤', 2.0);
   await briefing(A, sergeant, [F[6], F[2], F[4]], [
-    [sergeant, '정찰대 보고다. 적이 어둠을 틈타 다시 온다.'],
-    [sergeant, '이번엔 포격도 더 많을 거다. 빨간 원이 보이면 무조건 피해라!'],
+    [sergeant, '적 특수부대가 철조망을 끊고 기지 안까지 들어왔다!'],
+    [sergeant, '이제 정해진 전선 같은 건 없다. 막사, 사격장, 연병장… 보이는 대로 쏴라!'],
     [F[6], '세훈이 몫까지… 내가 다 갚아 준다.', 0],
-    [minjun, '민성아, 흥분하지 마. 엄폐부터 해.', 0],
+    [minjun, '민성아, 흥분하지 마. 혼자 앞으로 나가지 말고.', 0],
   ]);
   await fade(1, 0.5);
-  await battle({ title: '야간 기지 방어', waves: [6, 7, 8], acc: 0.13, dmg: 8, fireGap: 2.3, allies: 6, named: [F[6], F[2], F[4]], shells: 0.06, shellDmg: 38 });
+  await fieldBattle({ mode: 'dm', title: '기지 소탕전', goal: 30, enemies: 9, allies: 7, acc: 0.13, dmg: 8, fireGap: 2.2, named: [F[6], F[2], F[4]] });
   setCine(true);
   await fallen(F[6], A, [
     ['', '헉… 민준아… 미안… 엄폐… 안 했어…'],
@@ -2397,7 +3124,7 @@ async function chapter9() { // 원사 → 준위: the eastern front at dusk
   ]);
   general.root.visible = false;
   await fade(1, 0.5);
-  await battle({ title: '동부 전선 방어', waves: [7, 8, 9], acc: 0.14, dmg: 8, fireGap: 2.2, allies: 7, named: [F[5], F[2], F[1], F[0]], shells: 0.08, shellDmg: 40 });
+  await battle({ title: '동부 전선 방어', waves: [7, 8, 9], acc: 0.14, dmg: 8, fireGap: 2.2, allies: 7, named: [F[5], F[2], F[1], F[0]], shells: 0.08, shellDmg: 40, airSupport: true });
   setCine(true);
   await fallen(F[5], A, [
     ['', '민준아… 저기… 노을 봐… 우리 동네… 노을이야…'],
@@ -2411,19 +3138,20 @@ async function chapter9() { // 원사 → 준위: the eastern front at dusk
 
 async function chapter10() { // 준위 → 소위: hold in the smoke until reinforcements
   saveCheckpoint('war4');
-  const A = await warIntro('front', 'smoke');
-  await caption('엿새째 · 연막 속의 전선', 2.6);
+  const A = await warIntro('armor', 'smoke');
+  await caption('엿새째 · 연막 속의 전차전', 2.6);
   await briefing(A, sergeant, [F[1], F[2], F[0]], [
-    [sergeant, '적이 연막을 쳤다! 쉬지 않고 밀고 올 거다.'],
-    [sergeant, '증원 부대가 도착할 때까지 75초! 무조건 버텨라!'],
-    [F[1], '태권도 할 때처럼… 이번에도 살살 해 줄 리가 없겠지.', 0.3],
+    [sergeant, '적 전차부대가 연막 뒤에서 밀고 온다! 보병만으론 못 막는다.'],
+    [sergeant, '전차장이 부상당했다. 김 준위, 네가 전차를 몬다. 이도윤이 장전수다!'],
+    [F[1], '민준아, 탄은 내가 쉬지 않고 넣을게. 넌 쏘기만 해!', 0.3],
+    [minjun, '좋아. 적 전차 여섯 대, 전부 잡는다!', 0.1],
   ]);
   await fade(1, 0.5);
-  await battle({ title: '증원까지 버티기', survive: 75, max: 10, acc: 0.15, dmg: 9, fireGap: 2.1, allies: 6, named: [F[1], F[2], F[0]], shells: 0.1, shellDmg: 40 });
+  await fieldBattle({ mode: 'armor', title: '전차 돌파', tanks: 6, conc: 2, tankHp: 2, tankAcc: 0.26, tankDmg: 16, tankGap: 5.5, enemies: 7, allies: 5, acc: 0.12, vehDmg: 0.7, at: 0.2, atDmg: 10, fireGap: 2.1, allyTanks: 1, airSupport: true });
   setCine(true);
   await fallen(F[1], A, [
-    ['', '민준아… 증원… 왔어…?'],
-    ['me', '왔어! 다 왔어! 그러니까 버텨, 도윤아!'],
+    ['', '민준아… 적 전차… 다… 잡았지…?'],
+    ['me', '다 잡았어! 네가 장전해 준 덕분이야! 그러니까 버텨, 도윤아!'],
     ['smile', '다행이다… 그럼… 나 조금만… 쉴게…'],
   ], '이도윤!!! 쉬지 마!!!');
   await promoScene(A, 'lt2', general, ['전장 임관이다. 김민준, 오늘부터 너는 소위, 장교다.', '장교는 부하보다 먼저 서고, 부하보다 늦게 쉰다.'], '충성! 소위 김민준, 명심하겠습니다!');
@@ -2432,16 +3160,17 @@ async function chapter10() { // 준위 → 소위: hold in the smoke until reinf
 
 async function chapter11() { // 소위 → 중위: night assault
   saveCheckpoint('war5');
-  const A = await warIntro('front', 'night');
+  const A = await warIntro('frontDM', 'night');
   await caption('열흘째 밤', 2.2);
   await briefing(A, sergeant, [F[0], F[2], F[3]], [
-    [sergeant, '김 소위님, 적 정예 부대가 야습을 해 온다는 첩보입니다.'],
+    [sergeant, '김 소위님, 적 정예 부대가 야습을 해 옵니다. 참호에만 있으면 포위당합니다.'],
+    [sergeant, '전 병력, 참호 밖으로 나가서 싸웁니다! 전장 전체가 싸움터입니다!'],
     [minjun, '상사님, 저한테 존댓말 하지 마세요… 어색합니다.', 0.3],
     [sergeant, '군대는 계급이지, 소위님. …살아서 술 한잔 사라.', 0.4],
     [F[0], '민준아, 이번에도 내가 네 옆이다.', 0.2],
   ]);
   await fade(1, 0.5);
-  await battle({ title: '야습 저지', waves: [8, 9, 10], elite: 0.2, acc: 0.16, dmg: 9, fireGap: 2.0, allies: 7, named: [F[0], F[2], F[3]], shells: 0.08, shellDmg: 42 });
+  await fieldBattle({ mode: 'dm', title: '야간 난전', goal: 35, enemies: 11, allies: 8, elite: 0.2, acc: 0.15, dmg: 9, fireGap: 2.0, named: [F[0], F[2], F[3]], shells: 0.05, shellDmg: 40 });
   setCine(true);
   await fallen(F[0], A, [
     ['', '민준아… 첫날… 기억나? 내가 너 깨웠잖아…'],
@@ -2454,19 +3183,20 @@ async function chapter11() { // 소위 → 중위: night assault
 
 async function chapter12() { // 중위 → 대위
   saveCheckpoint('war6');
-  const A = await warIntro('front', 'day');
-  await caption('보름째 · 중부 보급로', 2.4);
+  const A = await warIntro('air', 'day');
+  await caption('보름째 · 중부 보급로 상공', 2.4);
   await briefing(A, general, [F[3], F[2], F[4]], [
-    [general, '적 주력 부대가 정면으로 온다. 숫자가 지금까지와 다르다.'],
-    [general, '김민준 중위, 자네가 이 전선의 중심이다.'],
-    [F[3], '민준아, 이번엔 내가 이긴다고 했었지? 적한테는 꼭 이길게.', 0.3],
+    [general, '적 대공포 진지 네 곳이 보급로를 막고 있다. 수송기가 한 대도 못 뜬다.'],
+    [general, '김민준 중위, 헬기로 가서 대공포를 전부 부숴라. 지상 부대가 같이 밀고 들어간다.'],
+    [F[3], '민준아, 내가 부조종석에 탄다. 이번엔 내가 이긴다고 했었지?', 0.3],
+    [minjun, '그래, 우진아. 같이 날자.', 0.2],
   ]);
   general.root.visible = false;
   await fade(1, 0.5);
-  await battle({ title: '보급로 사수', waves: [9, 10, 12], acc: 0.17, dmg: 10, fireGap: 1.9, allies: 8, named: [F[3], F[2], F[4]], shells: 0.12, shellDmg: 42 });
+  await fieldBattle({ mode: 'air', title: '헬기 작전', aa: 4, aaSites: AA_SITES, infGoal: 12, helis: 0, aaAcc: 0.22, aaDmg: 9, aaGap: 2.8, enemies: 12, allies: 7, acc: 0.05, vehDmg: 0.6, fireGap: 2.0 });
   setCine(true);
   await fallen(F[3], A, [
-    ['', '민준아… 봤지? 나… 이겼다…'],
+    ['', '민준아… 봤지? 착륙까지… 했는데… 저격수가…'],
     ['me', '그래, 네가 이겼어! 그러니까 눈 감지 마!'],
     ['smile', '하하… 처음으로… 너한테… 이겼네…'],
   ], '정우진!!!');
@@ -2484,7 +3214,7 @@ async function chapter13() { // 대위 → 소령: 박태훈 상사
     [sergeant, '자, 오늘도 살아남읍시다. 포격이 심합니다. 빨간 원 조심하십시오!'],
   ]);
   await fade(1, 0.5);
-  await battle({ title: '해 질 녘 방어전', waves: [10, 11, 12], acc: 0.18, dmg: 10, fireGap: 1.8, allies: 8, named: [sergeant, F[2], F[4]], shells: 0.14, shellDmg: 45 });
+  await battle({ title: '해 질 녘 방어전', waves: [10, 11, 12], acc: 0.18, dmg: 10, fireGap: 1.8, allies: 8, named: [sergeant, F[2], F[4]], shells: 0.14, shellDmg: 45, airSupport: true });
   // a shell lands on minjun — the sergeant shoves him away
   setCine(true);
   place(minjun, off(A, 0.6, 1.0), off(A, 0, -6)); place(sergeant, off(A, -1.2, 1.6), minjun.root.position);
@@ -2509,7 +3239,7 @@ async function chapter13() { // 대위 → 소령: 박태훈 상사
 
 async function chapter14() { // 소령 → 중령: 한승민
   saveCheckpoint('war8');
-  const A = await warIntro('front', 'smoke');
+  const A = await warIntro('frontDM', 'smoke');
   await caption('한 달째 · 포연 속에서', 2.4);
   await briefing(A, F[4], [F[2]], [
     [F[4], '민준아… 아니, 소령님. 이제 우리 동기 셋밖에 안 남았어.', 0],
@@ -2517,7 +3247,7 @@ async function chapter14() { // 소령 → 중령: 한승민
     [minjun, '정예 부대가 섞여 있다. 머리를 노려. 가자!', 0],
   ]);
   await fade(1, 0.5);
-  await battle({ title: '포연 속 방어선', waves: [10, 12, 13], elite: 0.3, acc: 0.19, dmg: 11, fireGap: 1.8, allies: 8, named: [F[4], F[2]], shells: 0.16, shellDmg: 46 });
+  await fieldBattle({ mode: 'dm', title: '포연 속 난전', goal: 40, enemies: 12, allies: 9, elite: 0.3, acc: 0.17, dmg: 10, fireGap: 1.8, named: [F[4], F[2]], shells: 0.09, shellDmg: 44, airSupport: true });
   setCine(true);
   await fallen(F[4], A, [
     ['', '민준아… 태권도… 다음엔 꼭 이기려고… 했는데…'],
@@ -2530,8 +3260,8 @@ async function chapter14() { // 소령 → 중령: 한승민
 
 async function chapter15() { // 중령 → 대령: counter-attack, 박지호 badly wounded (survives)
   saveCheckpoint('war9');
-  const A = await warIntro('front', 'day');
-  await caption('반격 작전', 2.4);
+  const A = await warIntro('armor', 'day');
+  await caption('반격 작전 · 기갑 돌격', 2.4);
   await briefing(A, general, [F[2]], [
     [general, '드디어 반격이다. 적 전진기지를 무너뜨린다!'],
     [F[2], '민준아. 우리 둘만 남았다. …다 같이 왔으면 좋았을 텐데.', 0],
@@ -2539,7 +3269,7 @@ async function chapter15() { // 중령 → 대령: counter-attack, 박지호 bad
   ]);
   general.root.visible = false;
   await fade(1, 0.5);
-  await battle({ title: '반격 작전', waves: [11, 12, 14], elite: 0.3, acc: 0.2, dmg: 11, fireGap: 1.7, allies: 9, named: [F[2]], shells: 0.16, shellDmg: 46 });
+  await fieldBattle({ mode: 'armor', title: '기갑 반격', tanks: 9, conc: 3, tankHp: 2, tankAcc: 0.3, tankDmg: 18, tankGap: 5, enemies: 9, allies: 6, acc: 0.13, vehDmg: 0.8, at: 0.3, atDmg: 11, fireGap: 1.8, allyTanks: 2, airSupport: true, shells: 0.05, shellDmg: 30 });
   setCine(true);
   // 박지호: hit in the leg — evacuated alive
   const p = off(A, 1.6, 1.4);
@@ -2574,7 +3304,7 @@ async function chapter16() { // 대령 → 준장: HQ bombardment, the marshal f
   ]);
   general.root.visible = false;
   await fade(1, 0.5);
-  await battle({ title: '사령부 사수', waves: [10, 12, 14], elite: 0.3, acc: 0.2, dmg: 12, fireGap: 1.7, allies: 9, named: [], shells: 0.26, shellDmg: 48 });
+  await battle({ title: '사령부 사수', waves: [10, 12, 14], elite: 0.3, acc: 0.2, dmg: 12, fireGap: 1.7, allies: 9, named: [], shells: 0.26, shellDmg: 48, airSupport: true });
   setCine(true);
   place(general, off(A, -1.0, 2.2), off(A, 0, -5)); minjun.root.visible = true;
   shot({ from: off(A, 3, 5).setY(2.2), lookFrom: off(A, -0.5, 1.8).setY(1.1), dur: 2, fov: 45 });
@@ -2592,24 +3322,24 @@ async function chapter16() { // 대령 → 준장: HQ bombardment, the marshal f
 
 async function chapter17() { // 준장 → 소장: the great night battle
   saveCheckpoint('war11');
-  const A = await warIntro('front', 'night');
-  await caption('두 달째 밤 · 대규모 야간 공세', 2.6);
+  const A = await warIntro('air', 'night');
+  await caption('두 달째 밤 · 야간 헬기 강습', 2.6);
   place(minjun, off(A, 0, 5), off(A, 0, -5));
   shot({ from: off(A, 2, 7).setY(1.8), lookFrom: off(A, 0, 5).setY(1.5), dur: 3, fov: 40 });
   await fade(0, 0.8);
   await narr('이제 내 옆에 친구들은 없다. 그래도 병사들이 나를 보고 있다.');
-  await line(minjun, '전 부대! 오늘 밤이 고비다. 한 발짝도 물러서지 마라!', 0);
+  await line(minjun, '전 부대! 오늘 밤이 고비다. 내가 직접 헬기를 몬다. 하늘은 우리가 맡는다!', 0);
   bark(null, '충성!!!', 2.2);
   await fade(1, 0.5);
-  await battle({ title: '대규모 야간 공세', waves: [12, 13, 15], elite: 0.35, acc: 0.21, dmg: 12, fireGap: 1.6, allies: 10, named: [], shells: 0.18, shellDmg: 48 });
+  await fieldBattle({ mode: 'air', title: '야간 헬기 강습', aa: 5, aaSites: AA_SITES, infGoal: 18, helis: 3, aaAcc: 0.26, aaDmg: 10, aaGap: 2.4, heliAcc: 0.3, heliDmg: 10, enemies: 14, allies: 8, acc: 0.06, vehDmg: 0.7, fireGap: 1.8 });
   setCine(true); await fade(1, 0.5);
-  await promoScene(A, 'mg', 'radio', ['야간 공세 격퇴를 확인했다. 적 사상자 다수.', '김민준 준장, 소장으로 진급한다.']);
+  await promoScene(A, 'mg', 'radio', ['적 대공망 붕괴, 적 헬기 전멸을 확인했다.', '김민준 준장, 소장으로 진급한다.']);
   await fade(1, 1.2);
 }
 
 async function chapter18() { // 소장 → 중장: enemy commander
   saveCheckpoint('war12');
-  const A = await warIntro('front', 'smoke');
+  const A = await warIntro('frontDM', 'smoke');
   await caption('적 지휘관 출현', 2.4);
   place(minjun, off(A, 0, 5), off(A, 0, -5));
   shot({ from: off(A, 2, 7).setY(1.8), lookFrom: off(A, 0, 5).setY(1.5), dur: 3, fov: 40 });
@@ -2617,7 +3347,7 @@ async function chapter18() { // 소장 → 중장: enemy commander
   await radio('첩보다. 적 지휘관이 직접 최전선에 나왔다. 그를 쓰러뜨리면 적 전선이 무너진다!');
   await line(minjun, '…끝을 내자.', 0);
   await fade(1, 0.5);
-  await battle({ title: '적 지휘관 격파', waves: [12, 14], elite: 0.4, acc: 0.22, dmg: 12, fireGap: 1.6, allies: 10, named: [], shells: 0.2, shellDmg: 48, boss: { name: '적 지휘관', hp: 18 } });
+  await fieldBattle({ mode: 'dm', title: '지휘관 사냥', goal: 45, enemies: 13, allies: 10, elite: 0.4, acc: 0.19, dmg: 11, fireGap: 1.6, named: [], shells: 0.1, shellDmg: 46, boss: { name: '적 지휘관', hp: 18 }, airSupport: true });
   setCine(true); await fade(1, 0.5);
   await promoScene(A, 'ltg', 'radio', ['적 지휘관 사살 확인! 적 전선이 무너지고 있다!', '김민준 소장, 중장으로 진급한다.']);
   await fade(1, 1.2);
@@ -2625,15 +3355,16 @@ async function chapter18() { // 소장 → 중장: enemy commander
 
 async function chapter19() { // 중장 → 대장: last stand, then ceasefire
   saveCheckpoint('war13');
-  const A = await warIntro('front', 'dusk');
+  const A = await warIntro('armor', 'dusk');
   await caption('마지막 전투', 2.4);
   place(minjun, off(A, 0, 5), off(A, 0, -5));
   shot({ from: off(A, 2, 7).setY(1.8), lookFrom: off(A, 0, 5).setY(1.5), dur: 3, fov: 40 });
   await fade(0, 0.8);
-  await radio('적이 남은 전 병력으로 총공세를 시작했다. 휴전 협상이 끝날 때까지 100초만 버텨라!');
+  await radio('적이 남은 전차와 병력을 전부 쏟아붓고 있다. 휴전 협상이 끝날 때까지 100초만 버텨라!');
+  await line(minjun, '내가 선두 전차에 탄다. 전 기갑, 나를 따르라!', 0);
   await line(minjun, '다들… 보고 있지? 마지막이다.', 0);
   await fade(1, 0.5);
-  await battle({ title: '휴전까지 버티기', survive: 100, max: 14, elite: 0.4, acc: 0.23, dmg: 13, fireGap: 1.5, allies: 10, named: [], shells: 0.22, shellDmg: 50 });
+  await fieldBattle({ mode: 'armor', title: '최후의 기갑전', survive: 100, conc: 4, tankHp: 2, tankAcc: 0.3, tankDmg: 17, tankGap: 4.8, enemies: 11, allies: 7, acc: 0.14, vehDmg: 0.8, at: 0.35, atDmg: 11, fireGap: 1.6, allyTanks: 3, airSupport: true, shells: 0.08, shellDmg: 30 });
   setCine(true);
   audio.siren(4);
   await radio('전 부대에 알린다. 휴전 협정이 체결되었다. …전쟁이 끝났다.');
@@ -2758,7 +3489,7 @@ function frame() {
   timer.update(); const dt = Math.min(0.05, timer.getDelta());
   elapsed += dt;
   for (const u of world.update) u(elapsed, dt);
-  if (state.mode === 'play') updatePlayer(dt);
+  if (state.mode === 'play') { if (veh.on) updateVehicle(dt); else updatePlayer(dt); }
   else if (state.mode === 'pushup') updatePushup(dt);
   else updateCam(dt);
   updateWalk(minjun, dt); updateWalk(sergeant, dt);
@@ -2812,4 +3543,4 @@ function start(from = null) {
 $('fade').style.opacity = 0;
 
 // debug / testing hooks
-window.__game = { war, battle, trooper, shellAt, explode, runCampaign, get timed() { return state.timed; }, warKillAll: () => { for (const e of war.enemies) if (e.alive) { e.die(); } war.toSpawn = 0; if (war.cfg) { war.wave = war.cfg.waves ? war.cfg.waves.length - 1 : 0; war.timeLeft = Math.min(war.timeLeft, 0.1); war.bossSpawned = true; } }, boars, spar, kick, friends, general, pu, sq, examStage, get exam() { return world.exam; }, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };
+window.__game = { war, battle, trooper, shellAt, explode, runCampaign, get timed() { return state.timed; }, foes, veh, warWin: () => { war.won = true; }, warKillAll: () => { if (war.mode !== 'defense') { war.won = true; return; } for (const e of war.enemies) if (e.alive) { e.die(); } war.toSpawn = 0; if (war.cfg) { war.wave = war.cfg.waves ? war.cfg.waves.length - 1 : 0; war.timeLeft = Math.min(war.timeLeft, 0.1); war.bossSpawned = true; } }, boars, spar, kick, friends, general, pu, sq, examStage, get exam() { return world.exam; }, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };
