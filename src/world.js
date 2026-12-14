@@ -244,6 +244,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   }
   grass.receiveShadow = true;
   scene.add(grass);
+  world.grassGeo = merged; world.grassMat = gMat;
 
   // ---- Barracks (생활관) ----
   const bz = LAYOUT.barracksZ;
@@ -566,6 +567,55 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
     for (let i = 0; i < 70; i++) { const side = R2() < 0.5 ? -1 : 1; woods.push([side * (33 + R2() * 30), 25 - R2() * 75, 0.8 + R2() * 0.7, R2() * 6]); }
     world.plantForest(g, woods, 17, [0.5, 0.25, 0.1, 0.15]);
     world.addFire(g, -16, -30, 1.5); world.addFire(g, 6, -40, 2.0); world.addFire(g, -3, -26, 0.9, false); world.addFire(g, 19, -8, 1.0);
+    // a thick forest all around the battlefield (what you see from the helicopter)
+    const thick = [], R3 = rng(808), nT = lite ? 420 : 1100;
+    while (thick.length < nT) {
+      const x = (R3() - 0.5) * 270, z = -150 + R3() * 245;
+      if (Math.abs(x) < 37 && z > -52 && z < 46) continue; // the battlefield itself
+      if (Math.abs(x) < 16 && z > 44 && z < 72) continue; // helicopter landing zone
+      if (Math.abs(x) < 9 && z > 70) continue; // road back to the base
+      // clumps: denser near other trees
+      thick.push([x, z, 0.75 + R3() * 0.85, R3() * 6]);
+      if (R3() < 0.45) thick.push([x + (R3() - 0.5) * 6, z + (R3() - 0.5) * 6, 0.6 + R3() * 0.6, R3() * 6]);
+    }
+    world.plantForest(g, thick, 23, [0.38, 0.34, 0.1, 0.18]);
+    // undergrowth: bushes along the field edges and in the craters' lee
+    const brush = [];
+    for (let i = 0; i < (lite ? 70 : 160); i++) { const side = R3() < 0.5 ? -1 : 1; brush.push([side * (30 + R3() * 10), -50 + R3() * 96, 0.6 + R3() * 0.7, R3() * 6]); }
+    for (let i = 0; i < (lite ? 25 : 60); i++) { const x = (R3() - 0.5) * 56, z = -48 + R3() * 40; if (Math.abs(x) < 3) continue; brush.push([x, z, 0.45 + R3() * 0.4, R3() * 6]); }
+    world.plantForest(g, brush, 29, [0, 0, 0, 1]);
+    // tall grass carpet on the meadows around the dirt
+    if (world.grassGeo) {
+      const nG = lite ? 2600 : 7000, gr = new THREE.InstancedMesh(world.grassGeo, world.grassMat, nG); const d = new THREE.Object3D(); let k = 0;
+      while (k < nG) {
+        const x = (R3() - 0.5) * 200, z = -130 + R3() * 210;
+        if (Math.abs(x) < 44 && z > -46 && z < 44) { if (R3() > 0.06) continue; } // a few tufts survive on the dirt
+        d.position.set(x, 0, z); const sc = 1.3 + R3() * 1.6; d.scale.set(sc, sc * (0.8 + R3() * 0.7), sc); d.rotation.y = R3() * 6; d.updateMatrix(); gr.setMatrixAt(k++, d.matrix);
+      }
+      gr.receiveShadow = true; g.add(gr);
+    }
+    // battlefield litter: rubble, crates, oil drums, sandbag heaps
+    {
+      const c3 = new THREE.Color();
+      const rub = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.35, 0), new THREE.MeshStandardMaterial({ color: 0x8a8378, roughness: 0.95, flatShading: true }), lite ? 160 : 380);
+      const d = new THREE.Object3D();
+      for (let i = 0; i < rub.count; i++) {
+        const near = walls[Math.floor(R3() * walls.length)], a = R3() * 6.28, r = R3() < 0.6 ? 0.5 + R3() * 3.5 : 0;
+        const x = r ? near[0] + Math.cos(a) * r : (R3() - 0.5) * 60, z = r ? near[1] + Math.sin(a) * r : -48 + R3() * 58;
+        d.position.set(x, 0.05, z); const sc = 0.3 + R3() * 1.4; d.scale.set(sc * (0.8 + R3() * 0.6), sc * 0.6, sc); d.rotation.set(R3() * 3, R3() * 3, R3() * 3); d.updateMatrix(); rub.setMatrixAt(i, d.matrix);
+        c3.setHSL(0.08, 0.08, 0.32 + R3() * 0.25); rub.setColorAt(i, c3);
+      }
+      rub.castShadow = rub.receiveShadow = true; g.add(rub);
+      const crateM = new THREE.MeshStandardMaterial({ color: 0x6b5a3a, roughness: 0.9, map: grimeTexture(83, 128, 0.5, 1.0, 10) });
+      const crates = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.6, 0.6), crateM, lite ? 30 : 60);
+      const drumM = new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.6, metalness: 0.4 });
+      const drums = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12), drumM, lite ? 20 : 40);
+      for (const [M, y] of [[crates, 0.3], [drums, 0.45]]) for (let i = 0; i < M.count; i++) {
+        const x = (R3() - 0.5) * 58, z = -46 + R3() * 62; const tip = R3() < 0.3;
+        d.position.set(x, tip ? 0.3 : y, z); d.rotation.set(tip ? Math.PI / 2 : 0, R3() * 6, 0); d.scale.setScalar(0.8 + R3() * 0.5); d.updateMatrix(); M.setMatrixAt(i, d.matrix);
+      }
+      crates.castShadow = drums.castShadow = true; g.add(crates, drums);
+    }
     // field-HQ tent behind our line
     const tentMat = new THREE.MeshStandardMaterial({ color: 0x4d5639, roughness: 0.95, side: THREE.DoubleSide });
     const tent = m(new THREE.CylinderGeometry(2.2, 2.2, 5, 3, 1, true, 0, Math.PI * 2), tentMat); tent.rotation.set(0, 0, Math.PI / 2); tent.rotation.order = 'ZYX'; tent.position.set(-12, 1.1, 13); tent.scale.set(1, 1, 0.8); g.add(tent);

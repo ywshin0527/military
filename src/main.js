@@ -434,7 +434,7 @@ function hint(html, secs = 0) {
 }
 function hideHint() { $('hint').classList.add('hidden'); }
 function updateHUD() {
-  $('ammoNow').textContent = state.ammo; $('ammoRes').textContent = state.reserve;
+  if (!veh.on) { $('ammoNow').textContent = state.ammo; $('ammoRes').textContent = state.reserve; }
   $('hpFill').style.width = Math.max(0, state.hp) + '%';
   $('crosshair').classList.toggle('ads', state.ads > 0.5);
   const mk = $('marker');
@@ -2173,13 +2173,13 @@ function feed(html, cls = '') {
 // --- simple projectiles (tank shells, rockets, AT rockets)
 const shellTex = radialSprite('rgba(255,240,200,1)', 'rgba(255,140,40,0)', 64, true);
 const projs = [];
-function launch(from, to, speed, kind, onHit) {
+function launch(from, to, speed, kind, onHit, prox = false) {
   let P = projs.find(p => !p.on);
   if (!P) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: shellTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     sp.raycast = () => {}; scene.add(sp); P = { sp, a: new THREE.Vector3(), d: new THREE.Vector3() }; projs.push(P);
   }
-  P.on = true; P.kind = kind; P.a.copy(from); P.d.copy(to).sub(from); P.len = P.d.length(); P.d.divideScalar(P.len || 1); P.u = 0; P.speed = speed; P.cb = onHit; P.trailT = 0;
+  P.on = true; P.kind = kind; P.a.copy(from); P.d.copy(to).sub(from); P.len = P.d.length(); P.d.divideScalar(P.len || 1); P.u = 0; P.speed = speed; P.cb = onHit; P.trailT = 0; P.prox = prox;
   P.sp.visible = true; P.sp.scale.setScalar(kind === 'shell' ? 0.9 : 0.7); P.sp.position.copy(from);
 }
 function updateProjs(dt) {
@@ -2192,6 +2192,7 @@ function updateProjs(dt) {
       P.trailT -= dt;
       if (P.trailT <= 0) { P.trailT = 0.025; const s = boomSprite(world.smokeTex, false); s.sp.position.copy(P.sp.position); s.v.set(0, 0.4, 0); s.life = 1.1; s.s0 = 0.4; s.s1 = 1.8; }
     }
+    if (P.prox && P.u < P.len) for (const f of foes) if (f.kind === 'heli' && f.team === 'enemy' && !f.dead && f.pos.distanceTo(P.sp.position) < 5) { P.len = P.u; damageFoe(f, 0.6, true); break; }
     if (P.u >= P.len) { P.on = false; P.sp.visible = false; P.cb && P.cb(P.sp.position.clone()); }
   }
 }
@@ -2276,7 +2277,7 @@ const aimRay = new THREE.Raycaster();
 function aimHit(far = 300, spread = 0) {
   const dir = _a.set((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, -1).normalize().applyQuaternion(camera.quaternion).clone();
   const o = camera.getWorldPosition(new THREE.Vector3());
-  aimRay.set(o, dir); aimRay.far = far;
+  aimRay.set(o, dir); aimRay.far = far; aimRay.camera = camera;
   const list = [];
   for (const k in tpool) for (const t of tpool[k]) if (t.inUse && t.alive) list.push(t.root);
   for (const f of foes) if (!f.dead) list.push(f.model.root);
@@ -2318,9 +2319,10 @@ function heliRocket() {
   const pod = H.pods[veh.podI++ % 2].getWorldPosition(new THREE.Vector3());
   const h = aimHit(320, 0.006);
   audio.rocket(); muzzleBlast(pod, 0.5);
-  launch(pod, h.point, 150, 'rocket', () => heavyImpact(h, 1, 5.5, 60));
+  launch(pod, h.point, 150, 'rocket', pt => { if (pt.distanceTo(h.point) > 1) heavyImpact({ point: pt, object: null }, 1, 5.5, 60); else heavyImpact(h, 1, 5.5, 60); }, true);
 }
 function updateVehicle(dt) {
+  vm.visible = false; flashlight.intensity = 0;
   const sens = 0.0022;
   state.yaw -= mouseDX * sens; state.pitch -= mouseDY * sens; mouseDX = mouseDY = 0;
   let thr = 0, side = 0;
@@ -2356,8 +2358,8 @@ function updateVehicle(dt) {
     $('ammoNow').textContent = veh.reload > 0 ? '장전' : '발사'; $('ammoRes').textContent = veh.reload > 0 ? veh.reload.toFixed(1) + 's' : '준비';
     const dir = _c.set(-Math.sin(state.yaw) * Math.cos(state.pitch), Math.sin(state.pitch), -Math.cos(state.yaw) * Math.cos(state.pitch));
     const piv = _b.copy(veh.pos).setY(3.3);
-    camera.position.copy(piv).addScaledVector(dir, -9.5).add(_a.set(0, 1.4, 0)); camera.position.y = Math.max(1.2, camera.position.y);
-    camera.lookAt(piv.addScaledVector(dir, 40));
+    camera.position.copy(piv).addScaledVector(dir, -12.5).add(_a.set(0, 3.6, 0)); camera.position.y = Math.max(1.5, camera.position.y);
+    camera.lookAt(piv.setY(piv.y + 3.4).addScaledVector(dir, 45));
   } else {
     const H = veh.model;
     state.pitch = clamp(state.pitch, -1.1, 0.25);
@@ -2387,8 +2389,8 @@ function updateVehicle(dt) {
     $('ammoNow').textContent = veh.rockets; $('ammoRes').textContent = '로켓';
     const dir = new THREE.Vector3(-Math.sin(state.yaw) * Math.cos(state.pitch), Math.sin(state.pitch), -Math.cos(state.yaw) * Math.cos(state.pitch));
     const piv = veh.pos.clone().setY(veh.pos.y + 1.5);
-    camera.position.copy(piv).addScaledVector(dir, -15).add(new THREE.Vector3(0, 3.2, 0));
-    camera.lookAt(piv.addScaledVector(dir, 60));
+    camera.position.copy(piv).addScaledVector(dir, -17).add(new THREE.Vector3(0, 6.5, 0));
+    camera.lookAt(piv.add(new THREE.Vector3(0, 5, 0)).addScaledVector(dir, 60));
   }
   if (state.shake > 0.001) { camera.position.x += (Math.random() - 0.5) * state.shake * 0.2; camera.position.y += (Math.random() - 0.5) * state.shake * 0.2; state.shake *= Math.exp(-dt * 6); }
   if (Math.abs(camera.fov - 70) > 0.01) { camera.fov = 70; camera.updateProjectionMatrix(); }
@@ -2515,7 +2517,7 @@ function updateFieldTroopers(dt) {
     } else {
       tracer(m, tp.clone().add(new THREE.Vector3(rnd(-0.6, 0.6), rnd(-0.4, 0.4), rnd(-0.6, 0.6))));
       if (t.tgt.kind) continue; // rifles do nothing to vehicles
-      const acc = (t.team === 'ally' ? (C.allyAcc ?? 0.15) : (C.tAcc ?? 0.15)) * clamp(1.4 - d / 40, 0.3, 1.2);
+      const acc = (t.team === 'ally' ? (C.allyAcc ?? 0.11) : (C.tAcc ?? 0.15)) * clamp(1.4 - d / 40, 0.3, 1.2);
       if (Math.random() < acc && !t.tgt.boss) {
         if (t.tgt.isTrooper) { if (t.tgt.damage(1)) { if (t.team === 'ally') onEnemyKilled(t.tgt, false); else onAllyDown(t.tgt); } }
       }
@@ -2806,7 +2808,7 @@ function updateField(dt) {
     if (war.helisLeft > 0 && liveH < 2 && war.foeT <= 0 && aaLeft <= (C.aa ?? 4) - 1) {
       war.foeT = rnd(10, 16); war.helisLeft--;
       const c = new THREE.Vector3(A.center.x + rnd(-30, 30), 0, A.center.z + rnd(-50, -10));
-      addFoe('heli', 'enemy', c.clone().add(new THREE.Vector3(0, 30, -80)), { hp: 1.4, center: c, alt: rnd(22, 30), orbitR: rnd(30, 45), orbitSpeed: rnd(0.2, 0.32), fireT: 3 });
+      addFoe('heli', 'enemy', c.clone().add(new THREE.Vector3(0, 30, -80)), { hp: 1.0, center: c, alt: rnd(22, 30), orbitR: rnd(30, 45), orbitSpeed: rnd(0.2, 0.32), fireT: 3 });
       feed('⚠ 적 공격헬기 출현!', 'bad'); hint('<b>적 공격헬기!</b> 로켓이나 기관포로 격추하라', 3);
     }
     const helisDone = war.helisLeft <= 0 && liveH === 0;
@@ -3193,7 +3195,7 @@ async function chapter12() { // 중위 → 대위
   ]);
   general.root.visible = false;
   await fade(1, 0.5);
-  await fieldBattle({ mode: 'air', title: '헬기 작전', aa: 4, aaSites: AA_SITES, infGoal: 12, helis: 0, aaAcc: 0.22, aaDmg: 9, aaGap: 2.8, enemies: 12, allies: 7, acc: 0.05, vehDmg: 0.6, fireGap: 2.0 });
+  await fieldBattle({ mode: 'air', title: '헬기 작전', aa: 4, aaSites: AA_SITES, infGoal: 12, helis: 0, aaAcc: 0.22, aaDmg: 9, aaGap: 2.8, enemies: 18, allies: 12, acc: 0.05, vehDmg: 0.6, fireGap: 2.0 });
   setCine(true);
   await fallen(F[3], A, [
     ['', '민준아… 봤지? 착륙까지… 했는데… 저격수가…'],
@@ -3331,7 +3333,7 @@ async function chapter17() { // 준장 → 소장: the great night battle
   await line(minjun, '전 부대! 오늘 밤이 고비다. 내가 직접 헬기를 몬다. 하늘은 우리가 맡는다!', 0);
   bark(null, '충성!!!', 2.2);
   await fade(1, 0.5);
-  await fieldBattle({ mode: 'air', title: '야간 헬기 강습', aa: 5, aaSites: AA_SITES, infGoal: 18, helis: 3, aaAcc: 0.26, aaDmg: 10, aaGap: 2.4, heliAcc: 0.3, heliDmg: 10, enemies: 14, allies: 8, acc: 0.06, vehDmg: 0.7, fireGap: 1.8 });
+  await fieldBattle({ mode: 'air', title: '야간 헬기 강습', aa: 5, aaSites: AA_SITES, infGoal: 18, helis: 3, aaAcc: 0.26, aaDmg: 10, aaGap: 2.4, heliAcc: 0.3, heliDmg: 10, enemies: 22, allies: 14, acc: 0.06, vehDmg: 0.7, fireGap: 1.8 });
   setCine(true); await fade(1, 0.5);
   await promoScene(A, 'mg', 'radio', ['적 대공망 붕괴, 적 헬기 전멸을 확인했다.', '김민준 준장, 소장으로 진급한다.']);
   await fade(1, 1.2);
@@ -3543,4 +3545,4 @@ function start(from = null) {
 $('fade').style.opacity = 0;
 
 // debug / testing hooks
-window.__game = { war, battle, trooper, shellAt, explode, runCampaign, get timed() { return state.timed; }, foes, veh, warWin: () => { war.won = true; }, warKillAll: () => { if (war.mode !== 'defense') { war.won = true; return; } for (const e of war.enemies) if (e.alive) { e.die(); } war.toSpawn = 0; if (war.cfg) { war.wave = war.cfg.waves ? war.cfg.waves.length - 1 : 0; war.timeLeft = Math.min(war.timeLeft, 0.1); war.bossSpawned = true; } }, boars, spar, kick, friends, general, pu, sq, examStage, get exam() { return world.exam; }, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };
+window.__game = { war, battle, trooper, shellAt, explode, runCampaign, get timed() { return state.timed; }, foes, veh, input, aimHit, sim: (sec) => { for (let t = 0; t < sec; t += 0.05) { elapsed += 0.05; if (state.mode === 'play') { if (veh.on) updateVehicle(0.05); else updatePlayer(0.05); } updateWar(0.05); for (const n of friends) if (n.root.visible) n.update(0.05); } camera.updateMatrixWorld(true); }, warWin: () => { war.won = true; }, warKillAll: () => { if (war.mode !== 'defense') { war.won = true; return; } for (const e of war.enemies) if (e.alive) { e.die(); } war.toSpawn = 0; if (war.cfg) { war.wave = war.cfg.waves ? war.cfg.waves.length - 1 : 0; war.timeLeft = Math.min(war.timeLeft, 0.1); war.bossSpawned = true; } }, boars, spar, kick, friends, general, pu, sq, examStage, get exam() { return world.exam; }, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };

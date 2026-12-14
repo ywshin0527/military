@@ -24,13 +24,13 @@ function camoTexture(cols, seed = 1) {
   return t;
 }
 const PALETTE = {
-  ally: ['#4a5436', '#2f3a24', '#6b6a45', '#1e231a'],
+  ally: ['#6b7a4c', '#4a5a34', '#8d8a5c', '#33402a'],
   enemy: ['#8f7f58', '#6b5c3c', '#b2a074', '#45402e'],
 };
 const mats = {};
 function matsFor(f) {
   if (mats[f]) return mats[f];
-  const body = new THREE.MeshStandardMaterial({ map: camoTexture(PALETTE[f], f === 'ally' ? 3 : 7), roughness: 0.75, metalness: 0.25 });
+  const body = new THREE.MeshStandardMaterial({ map: camoTexture(PALETTE[f], f === 'ally' ? 3 : 7), roughness: 0.8, metalness: 0.08 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1d1d1b, roughness: 0.85, metalness: 0.3 });
   const steel = new THREE.MeshStandardMaterial({ color: 0x3b3d38, roughness: 0.5, metalness: 0.7 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x1a2a33, roughness: 0.08, metalness: 0.6, transparent: true, opacity: 0.85 });
