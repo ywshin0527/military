@@ -237,13 +237,27 @@ export function rankPatch(rank) {
     g.fillRect(28, 32, 72, 12); g.fillRect(28, 58, 72, 12); g.fillRect(28, 84, 72, 12);
   } else if (rank === 'sgt') { // 병장: four bars
     g.fillRect(28, 24, 72, 11); g.fillRect(28, 47, 72, 11); g.fillRect(28, 70, 72, 11); g.fillRect(28, 93, 72, 11);
-  } else if (rank === 'gen') { // 원수: five stars
-    g.fillStyle = '#e8c84a';
+  } else {
+    // NCO chevrons (하사~원사), 준위 gold diamond, 위관 diamonds, 영관 무궁화, 장성 stars
+    const SIL = '#e4e6e8', GOLD = '#e8c84a';
+    const chev = (y) => { g.beginPath(); g.moveTo(22, y + 20); g.lineTo(64, y); g.lineTo(106, y + 20); g.lineTo(106, y + 32); g.lineTo(64, y + 12); g.lineTo(22, y + 32); g.closePath(); g.fill(); };
     const star = (cx, cy, r) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); g.fill(); };
-    star(64, 34, 17); star(36, 62, 15); star(92, 62, 15); star(44, 96, 15); star(84, 96, 15);
-  } else if (rank === 'msg') { // 상사: chevron + 3 bars style
-    g.beginPath(); g.moveTo(20, 46); g.lineTo(64, 20); g.lineTo(108, 46); g.lineTo(108, 60); g.lineTo(64, 34); g.lineTo(20, 60); g.fill();
-    g.fillRect(28, 66, 72, 10); g.fillRect(28, 82, 72, 10); g.fillRect(28, 98, 72, 10);
+    const dia = (cx, cy, r) => { g.beginPath(); g.moveTo(cx, cy - r); g.lineTo(cx + r * 0.72, cy); g.lineTo(cx, cy + r); g.lineTo(cx - r * 0.72, cy); g.closePath(); g.fill(); };
+    const flower = (cx, cy, r) => { for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 5; g.beginPath(); g.arc(cx + Math.cos(a) * r * 0.55, cy + Math.sin(a) * r * 0.55, r * 0.45, 0, Math.PI * 2); g.fill(); } g.save(); g.fillStyle = '#4b5638'; g.beginPath(); g.arc(cx, cy, r * 0.22, 0, Math.PI * 2); g.fill(); g.restore(); };
+    const row = (n, fn, r) => { const pos = n === 1 ? [[64, 64]] : n === 2 ? [[40, 64], [88, 64]] : n === 3 ? [[26, 64], [64, 64], [102, 64]] : [[40, 40], [88, 40], [40, 88], [88, 88]]; for (const [x, y] of pos) fn(x, y, r); };
+    const NCO = { ssg: 1, sfc: 2, msg: 3, sgm: 3 };
+    if (NCO[rank]) {
+      const n = NCO[rank], y0 = 64 - (n * 26) / 2 - 4;
+      for (let i = 0; i < n; i++) chev(y0 + i * 26);
+      if (rank === 'sgm') { g.fillStyle = GOLD; star(64, 108, 11); }
+    } else if (rank === 'wo') { g.fillStyle = GOLD; dia(64, 64, 34); }
+    else if (rank === 'lt2' || rank === 'lt1' || rank === 'cpt') { g.fillStyle = SIL; row({ lt2: 1, lt1: 2, cpt: 3 }[rank], dia, rank === 'cpt' ? 22 : 28); }
+    else if (rank === 'maj' || rank === 'ltc' || rank === 'col') { g.fillStyle = SIL; row({ maj: 1, ltc: 2, col: 3 }[rank], flower, rank === 'col' ? 22 : 26); }
+    else if (rank === 'bg' || rank === 'mg' || rank === 'ltg' || rank === 'gen4') { g.fillStyle = SIL; row({ bg: 1, mg: 2, ltg: 3, gen4: 4 }[rank], star, rank === 'ltg' ? 19 : 24); }
+    else if (rank === 'gen') { // 원수: five gold stars
+      g.fillStyle = GOLD;
+      star(64, 34, 17); star(36, 62, 15); star(92, 62, 15); star(44, 96, 15); star(84, 96, 15);
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;

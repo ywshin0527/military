@@ -5,6 +5,7 @@ import { buildRifle, buildRifleLite, buildHand, mergeByMaterial, buildViewmodelA
 import { radialSprite, bulletHoleTexture, rankPatch } from './textures.js';
 import { Boar } from './boar.js';
 import { Audio } from './audio.js';
+import { Trooper } from './trooper.js';
 
 const $ = id => document.getElementById(id);
 window.addEventListener('error', e => showErr(e.message + '\n' + (e.error?.stack || '')));
@@ -357,7 +358,7 @@ function say(who, text, { speaker = null, smile = 0 } = {}) {
   const box = $('dialog'), nm = $('dlgName'), tx = $('dlgText');
   box.classList.remove('hidden', 'narr');
   nm.className = 'name' + (who === 'player' ? ' player' : '');
-  nm.textContent = who === 'player' ? `${RANKS[minjun.p.rank][0]} 김민준` : who === 'sergeant' ? '상사 박태훈' : who === 'general' ? '원수 강대한' : who === 'squad' ? '전원' : '';
+  nm.textContent = who === 'player' ? `${RANKS[minjun.p.rank][0]} 김민준` : who === 'sergeant' ? '상사 박태훈' : who === 'general' ? '원수 강대한' : who === 'squad' ? '전원' : (who && who !== 'narr' ? who : '');
   if (!who || who === 'narr') { box.classList.add('narr'); nm.className = 'name narr'; }
   tx.textContent = '';
   if (speaker) speaker.smile = smile;
@@ -446,11 +447,11 @@ function updateHUD() {
 
 // ------------------------------------------------------------------ player movement (FP)
 function collide(p) {
-  const B = LAYOUT.bounds;
+  const B = state.bounds || LAYOUT.bounds;
   p.x = THREE.MathUtils.clamp(p.x, B.minX, B.maxX);
   p.z = THREE.MathUtils.clamp(p.z, B.minZ, B.maxZ);
   const r = 0.35;
-  const circles = [...world.colliders, { type: 'circle', x: sergeant.root.position.x, z: sergeant.root.position.z, r: 0.45 }];
+  const circles = [...world.colliders]; if (sergeant.root.visible) circles.push({ type: 'circle', x: sergeant.root.position.x, z: sergeant.root.position.z, r: 0.45 });
   for (const n of friends) if (n.root.visible && !n.walk) circles.push({ type: 'circle', x: n.root.position.x, z: n.root.position.z, r: 0.4 });
   if (general.root.visible) circles.push({ type: 'circle', x: general.root.position.x, z: general.root.position.z, r: 0.45 });
   for (const c of circles) {
@@ -555,6 +556,7 @@ function fire() {
   if (!hits.length) return;
   const h = hits[0];
   if (h.object.userData.gate) { hitGate(h.object.userData.gate, h); return; }
+  if (h.object.userData.trooper) { hitTrooper(h.object.userData.trooper, !!h.object.userData.head); return; }
   const boar = h.object.userData.boar;
   if (boar) {
     if (boar.state === 'dead') return;
@@ -573,6 +575,10 @@ function fire() {
     h.object.add(hole);
     $('hitmark').classList.remove('on'); void $('hitmark').offsetWidth; $('hitmark').classList.add('on');
     audio.hit();
+    if (state.timed?.active) {
+      if (tg.up && !tg.down) { tg.down = true; tg.up = false; tg.targetAngle = -Math.PI / 2; setTimeout(() => audio.targetFall(), 120); state.timed.hits++; }
+      return;
+    }
     if (state.shooting && tg.up && !tg.down && state.targets.includes(tg)) {
       tg.down = true; tg.targetAngle = -Math.PI / 2;
       setTimeout(() => audio.targetFall(), 120);
@@ -707,9 +713,8 @@ async function story(from = null) {
   if (/[?&]night\b/.test(location.search)) from = 'night'; // debug: jump to the night mission
   if (/[?&]day3\b/.test(location.search)) from = 'day3'; // debug: jump to the promotion exam
   if (/[?&]tkd\b/.test(location.search)) from = 'tkd'; // debug: jump to taekwondo
-  if (from === 'night' || from === 'boar2') { promote('pfc'); await nightMission(from); await chapter3(); await chapter4(); await showEnd(); return; }
-  if (from === 'tkd' || from === 'spar') { promote('pfc', true); promote('cpl', true); promote('sgt', true); await chapter4(from === 'tkd' ? null : from); await showEnd(); return; }
-  if (from === 'day3' || from === 'exam' || from === 'rush') { promote('pfc'); promote('cpl', true); await chapter3(from === 'day3' ? null : from); await chapter4(); await showEnd(); return; }
+  { const m = location.search.match(/[?&]ch=(\w+)/); if (m && CHAPTERS[m[1]]) from = m[1]; } // debug: ?ch=war3 etc.
+  if (from && from !== 'walk' && from !== 'range') { await runCampaign(from); return; }
   if (!from) {
   await wakeUp();
   minjun.root.position.set(0, 0, S.barracksZ - 0.4);
@@ -852,16 +857,15 @@ async function story(from = null) {
   await wait(1.0);
   await fade(1, 1.4);
 
-  await nightMission();
-  await chapter3();
-  await chapter4();
-  await showEnd();
+  await runCampaign();
 }
-async function showEnd() {
+async function showEnd(final = false) {
   await fade(1, 1.6);
   state.mode = 'end';
   const end = document.createElement('div'); end.id = 'endcard';
-  end.innerHTML = '<div><h2>TO BE CONTINUED</h2><p>다음 이야기는 곧…</p><button id="toTitle">처음 화면으로</button></div>';
+  end.innerHTML = final
+    ? '<div><h2>THE END</h2><p>이등병 김민준 → 원수 김민준<br>끝까지 함께해 주셔서 감사합니다. 충성!</p><button id="toTitle">처음 화면으로</button></div>'
+    : '<div><h2>TO BE CONTINUED</h2><p>다음 이야기는 곧…</p><button id="toTitle">처음 화면으로</button></div>';
   document.body.appendChild(end);
   document.exitPointerLock?.();
   $('toTitle').addEventListener('click', () => location.reload());
@@ -869,19 +873,23 @@ async function showEnd() {
 
 // ------------------------------------------------------------------ save / continue
 const SAVE_KEY = 'chungseong.save';
-const CHAPTERS = { walk: '상사님에게 가기', range: '사격장 과녁', night: '밤 · 총소리', boar2: '밤 · 멧돼지 떼', day3: '진급 시험 날 아침', exam: '진급 시험 · 팔굽혀펴기', rush: '진급 시험 · 멧돼지 10마리', tkd: '업무날 · 태권도', spar: '태권도 겨루기' };
+const CHAPTERS = { walk: '상사님에게 가기', range: '사격장 과녁', night: '밤 · 총소리', boar2: '밤 · 멧돼지 떼', day3: '진급 시험 날 아침', exam: '진급 시험 · 팔굽혀펴기', rush: '진급 시험 · 멧돼지 10마리', tkd: '업무날 · 태권도', spar: '태권도 겨루기',
+  ssg: '하사 · 부사관 사격 시험', sfc: '중사 · 야간 대항군 훈련', war1: '상사 · 전쟁 발발', war2: '원사 · 야간 기지 방어', war3: '준위 · 동부 전선',
+  war4: '소위 · 연막 속 방어', war5: '중위 · 야습 저지', war6: '대위 · 보급로 사수', war7: '소령 · 해 질 녘 방어전', war8: '중령 · 포연 속 방어선',
+  war9: '대령 · 반격 작전', war10: '준장 · 사령부 사수', war11: '소장 · 대규모 야간 공세', war12: '중장 · 적 지휘관', war13: '대장 · 마지막 전투', finale: '원수 · 에필로그' };
 function saveCheckpoint(ch) { try { localStorage.setItem(SAVE_KEY, ch); } catch (e) { /* private mode */ } }
 function loadCheckpoint() { try { const c = localStorage.getItem(SAVE_KEY); return CHAPTERS[c] ? c : null; } catch (e) { return null; } }
 
 // ------------------------------------------------------------------ ranks
-const RANKS = { private: ['이등병', 1], pfc: ['일등병', 2], cpl: ['상병', 3], sgt: ['병장', 4] };
+const RANKS = { private: ['이등병'], pfc: ['일등병'], cpl: ['상병'], sgt: ['병장'], ssg: ['하사'], sfc: ['중사'], msg: ['상사'], sgm: ['원사'], wo: ['준위'],
+  lt2: ['소위'], lt1: ['중위'], cpt: ['대위'], maj: ['소령'], ltc: ['중령'], col: ['대령'], bg: ['준장'], mg: ['소장'], ltg: ['중장'], gen4: ['대장'], gen: ['원수'] };
 function promote(rank, silent = false) {
-  const [name, bars] = RANKS[rank];
+  const [name] = RANKS[rank];
   minjun.setRank(rank);
   document.querySelector('#rank b').textContent = name;
-  document.querySelector('#rank .badge').innerHTML = '<i></i>'.repeat(bars);
-  if (silent) return;
   const pc = rankPatch(rank).image;
+  document.querySelector('#rank .badge').innerHTML = `<img alt="" src="${pc.toDataURL()}">`;
+  if (silent) return;
   $('promoPatch').style.backgroundImage = `url(${pc.toDataURL()})`;
   $('promoRank').textContent = name;
   const pr = $('promo'); pr.classList.remove('hidden'); pr.style.animation = 'none'; void pr.offsetWidth; pr.style.animation = '';
@@ -1786,6 +1794,960 @@ async function chapter4(from = null) {
   await wait(2.4);
 }
 
+// ================================================================== WAR (chapters 7+): troopers, AI, artillery, cover
+Trooper.shadows = !isTouch;
+const war = { active: false, cfg: null, enemies: [], allies: [], named: [], wave: 0, toSpawn: 0, spawnT: 0, kills: 0, hitT: 9, shellT: 3, won: false, down: false, area: null, timeLeft: 0, objT: 0, deadAllies: 0 };
+const tpool = { enemy: [], ally: [], opfor: [] };
+function trooper(f) {
+  let t = tpool[f].find(t => !t.inUse);
+  if (!t) { t = new Trooper(f); scene.add(t.root); tpool[f].push(t); }
+  t.inUse = true; t.reset(); t.gone = 0; t.elite = false; t.boss = false; t.root.scale.setScalar(1); return t;
+}
+function freeTroopers() { for (const k in tpool) for (const t of tpool[k]) { t.inUse = false; t.root.visible = false; } war.enemies = []; war.allies = []; }
+// tracers: short glowing segments that fly from muzzle to target
+const tracerMat = new THREE.LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+const tracers = Array.from({ length: 28 }, () => {
+  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  const l = new THREE.Line(g, tracerMat); l.visible = false; l.frustumCulled = false; l.raycast = () => {}; scene.add(l);
+  return { l, a: new THREE.Vector3(), d: new THREE.Vector3(), len: 0, u: 0 };
+});
+let tracerI = 0;
+function tracer(a, b) {
+  const T = tracers[tracerI++ % tracers.length];
+  T.a.copy(a); T.d.copy(b).sub(a); T.len = T.d.length(); T.d.divideScalar(T.len || 1); T.u = 0; T.l.visible = true;
+}
+function updateTracers(dt) {
+  for (const T of tracers) {
+    if (!T.l.visible) continue;
+    T.u += dt * 280;
+    if (T.u > T.len) { T.l.visible = false; continue; }
+    const p = T.l.geometry.attributes.position;
+    const s = Math.max(0, T.u - 3.5);
+    p.setXYZ(0, T.a.x + T.d.x * s, T.a.y + T.d.y * s, T.a.z + T.d.z * s);
+    p.setXYZ(1, T.a.x + T.d.x * T.u, T.a.y + T.d.y * T.u, T.a.z + T.d.z * T.u); p.needsUpdate = true;
+  }
+}
+// explosions: fireball, smoke, light, crater, shake, damage
+const boomLight = new THREE.PointLight(0xffa050, 0, 30, 1.6); scene.add(boomLight);
+const booms = [];
+const craters = [];
+function boomSprite(tex, additive) {
+  let b = booms.find(b => !b.sp.visible && b.add === additive);
+  if (!b) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending }));
+    sp.raycast = () => {}; scene.add(sp); b = { sp, add: additive, v: new THREE.Vector3(), t: 0, life: 1, s0: 1, s1: 2 }; booms.push(b);
+  }
+  b.sp.visible = true; b.t = 0; return b;
+}
+function updateBooms(dt) {
+  for (const b of booms) {
+    if (!b.sp.visible) continue;
+    b.t += dt; const u = b.t / b.life;
+    if (u >= 1) { b.sp.visible = false; continue; }
+    b.sp.position.addScaledVector(b.v, dt); b.v.multiplyScalar(Math.exp(-dt * 1.5));
+    const s = b.s0 + (b.s1 - b.s0) * Math.sqrt(u); b.sp.scale.set(s, s, 1);
+    b.sp.material.opacity = b.add ? (1 - u) : 0.85 * (1 - u) * Math.min(1, u * 6);
+  }
+  if (boomLight.intensity > 0) boomLight.intensity = Math.max(0, boomLight.intensity - dt * 160);
+}
+function explode(p, dmg = 40, radius = 5) {
+  const d = camera.position.distanceTo(p);
+  audio.explosion(THREE.MathUtils.clamp(9 / Math.max(1, d), 0.15, 1));
+  const f = boomSprite(world.fireTex, true); f.sp.position.copy(p).setY(1.0); f.v.set(0, 3, 0); f.life = 0.45; f.s0 = 2; f.s1 = 7;
+  for (let i = 0; i < 6; i++) {
+    const s = boomSprite(world.smokeTex, false); s.sp.position.copy(p).setY(0.6 + Math.random());
+    s.v.set((Math.random() - 0.5) * 5, 3 + Math.random() * 4, (Math.random() - 0.5) * 5); s.life = 2.2 + Math.random() * 1.5; s.s0 = 1.5; s.s1 = 6 + Math.random() * 3;
+    s.sp.material.rotation = Math.random() * 6;
+  }
+  boomLight.position.copy(p).setY(2); boomLight.intensity = 60;
+  if (craters.length > 36) craters.shift().removeFromParent();
+  craters.push(world.addCrater(scene, p.x, p.z, 1.1 + Math.random() * 0.6));
+  state.shake = Math.max(state.shake, THREE.MathUtils.clamp(1.8 - d / 10, 0, 1.8));
+  if (war.active && !war.down && state.mode === 'play') {
+    const pd = Math.hypot(state.pos.x - p.x, state.pos.z - p.z);
+    if (pd < radius) hurtPlayer(dmg * (1 - pd / radius) + 4);
+  }
+  for (const t of [...war.enemies, ...war.allies]) if (t.alive && t.root.position.distanceTo(p) < 3.2) { t.die(); if (t.faction !== 'ally') war.shellKills = (war.shellKills || 0) + 1; else onAllyDown(t); }
+}
+// incoming shell: whistle + red warning ring on the ground, then the blast
+const ringMat = new THREE.MeshBasicMaterial({ color: 0xff3a20, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
+const shells = [];
+function shellAt(p, delay = 1.4) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(3.6, 4.0, 40), ringMat.clone()); ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.04, p.z); ring.raycast = () => {}; scene.add(ring);
+  audio.incoming(delay);
+  shells.push({ p: p.clone(), t: delay, ring });
+}
+function updateShells(dt) {
+  for (let i = shells.length - 1; i >= 0; i--) {
+    const s = shells[i]; s.t -= dt;
+    s.ring.material.opacity = 0.35 + 0.35 * Math.abs(Math.sin(s.t * 12)); s.ring.scale.setScalar(0.6 + 0.4 * Math.max(0, 1 - s.t / 1.4));
+    if (s.t <= 0) { s.ring.removeFromParent(); s.ring.geometry.dispose(); shells.splice(i, 1); explode(s.p, war.cfg?.shellDmg ?? 40); }
+  }
+}
+// 2D segment vs box (slab test)
+function segBox(ax, az, bx, bz, b) {
+  let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az;
+  for (const [p, d, mn, mx] of [[ax, dx, b.minX, b.maxX], [az, dz, b.minZ, b.maxZ]]) {
+    if (Math.abs(d) < 1e-6) { if (p < mn || p > mx) return false; continue; }
+    let u0 = (mn - p) / d, u1 = (mx - p) / d; if (u0 > u1) [u0, u1] = [u1, u0];
+    t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); if (t0 > t1) return false;
+  }
+  return true;
+}
+// is the player tucked in behind cover, relative to a shooter at src?
+function inCover(src) {
+  for (const b of war.area?.cover || []) {
+    const cx = THREE.MathUtils.clamp(state.pos.x, b.minX, b.maxX), cz = THREE.MathUtils.clamp(state.pos.z, b.minZ, b.maxZ);
+    if (Math.hypot(state.pos.x - cx, state.pos.z - cz) > 1.9) continue;
+    if (segBox(src.x, src.z, state.pos.x, state.pos.z, b)) return true;
+  }
+  return false;
+}
+function hurtPlayer(dmg) {
+  if (war.down || state.mode !== 'play') return;
+  state.hp -= dmg; war.hitT = 0; state.shake = Math.max(state.shake, 0.35);
+  audio.impact();
+  const d = $('dmg'); d.classList.add('on'); setTimeout(() => d.classList.remove('on'), 90);
+  if (state.hp <= 0) warDown();
+}
+async function warDown() {
+  war.down = true;
+  await fade(1, 0.5);
+  hint('쓰러졌다! 숨을 고르고 이번 웨이브를 다시 시작한다.', 4);
+  for (const e of war.enemies) if (e.alive) { e.inUse = false; e.root.visible = false; e.state = 'dead'; }
+  war.enemies = war.enemies.filter(e => e.inUse);
+  shells.forEach(s => { s.ring.removeFromParent(); }); shells.length = 0;
+  state.hp = 100; state.ammo = 30; state.reserve = Math.max(state.reserve, 180); state.reloading = 0;
+  state.pos.copy(war.area.start); state.vel.set(0, 0, 0); state.yaw = 0; state.pitch = 0;
+  if (!war.cfg.survive) war.toSpawn = war.cfg.waves[war.wave]; else war.timeLeft = Math.max(war.timeLeft, war.cfg.survive * 0.5);
+  war.spawnT = 1.5; war.shellT = 5;
+  await fade(0, 0.6);
+  war.down = false;
+}
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function spawnEnemy() {
+  const C = war.cfg, A = war.area;
+  const t = trooper(C.faction || 'enemy');
+  const sp = pick(A.spawns);
+  t.root.position.set(rnd(sp[0], sp[1]), 0, rnd(sp[2], sp[3]));
+  t.hp = C.hp || 2;
+  if (C.elite && Math.random() < C.elite) { t.elite = true; t.hp += 2; t.root.scale.setScalar(1.06); }
+  t.speed = rnd(3.0, 3.8) * (C.speed || 1);
+  t.state = 'advance'; t.moveTo = new THREE.Vector3(rnd(A.posts[0], A.posts[1]), 0, rnd(A.posts[2], A.posts[3]));
+  t.fireT = rnd(1.5, 3.5); t.repost = rnd(8, 15); t.kneel = Math.random() < 0.5;
+  war.enemies.push(t);
+  return t;
+}
+function spawnBoss() {
+  const C = war.cfg, A = war.area;
+  const t = trooper('enemy'); t.boss = true; t.hp = C.boss.hp; t.root.scale.setScalar(1.18); t.speed = 2.4;
+  t.root.position.set(0, 0, A.spawns[0][2]); t.state = 'advance'; t.moveTo = new THREE.Vector3(0, 0, A.posts[2] + 4); t.fireT = 2; t.repost = 10; t.kneel = false;
+  war.enemies.push(t); war.boss = t;
+  $('foeName').textContent = C.boss.name; $('foeFill').style.width = '100%'; $('foe').classList.remove('hidden');
+  return t;
+}
+function startWave(i) {
+  war.wave = i; war.toSpawn = war.cfg.survive ? Math.min(4, war.cfg.max) : war.cfg.waves[i]; war.spawnT = 0.5;
+  if (i > 0) {
+    state.reserve = Math.min(360, state.reserve + 90);
+    hint(`<b>적 증원!</b> 웨이브 ${i + 1}/${war.cfg.waves.length} · 탄약 보급`, 3);
+    const s = pick(alive(war.named)); if (s) bark(s, pick(['또 온다!', '적 증원이다!', '정신 차려, 또 몰려온다!', '탄약 챙겨!']));
+  }
+}
+function onEnemyKilled(t, byPlayer) {
+  if (byPlayer) war.kills++;
+  if (t.boss) { $('foe').classList.add('hidden'); war.boss = null; }
+  if (byPlayer && Math.random() < 0.18) { const s = pick(alive(war.named)); if (s) bark(s, pick(['잡았다!', '나이스, 민준아!', '하나 처리!', '좋아!'])); }
+}
+function onAllyDown(t) {
+  war.deadAllies++;
+  if (Math.random() < 0.6) { const s = pick(alive(war.named)); if (s) bark(s, pick(['아군이 쓰러졌다!', '의무병!!', '젠장…!', '엎드려!'])); }
+}
+function liveEnemies() { return war.enemies.filter(e => e.alive); }
+function nearest(list, p, maxD = 80) { let best = null, bd = maxD; for (const t of list) { const d = t.root.position.distanceTo(p); if (d < bd) { bd = d; best = t; } } return best; }
+let warShotT = 0;
+function warGunSound(p) {
+  const d = camera.position.distanceTo(p);
+  if (elapsed - warShotT > 0.06) { warShotT = elapsed; audio.gunshot(THREE.MathUtils.clamp(4 / Math.max(1, d), 0.08, 0.5)); }
+}
+const _m = new THREE.Vector3(), _t = new THREE.Vector3();
+function updateWar(dt) {
+  updateTracers(dt); updateBooms(dt); updateShells(dt);
+  // fallen troopers sink away after a while (keeps the scene light)
+  for (const k in tpool) for (const t of tpool[k]) {
+    if (!t.inUse) continue;
+    t.update(dt);
+    if (!t.alive) { t.gone += dt; if (t.gone > 7) { t.root.position.y -= dt * 0.25; if (t.gone > 9.5) { t.inUse = false; t.root.visible = false; } } }
+  }
+  if (!war.active) return;
+  const C = war.cfg, A = war.area, playing = state.mode === 'play' && !war.down;
+  if (!playing) return;
+  // regen
+  war.hitT += dt; if (war.hitT > 4 && state.hp < 100) state.hp = Math.min(100, state.hp + 11 * dt);
+  // spawning / waves / win
+  const live = liveEnemies();
+  if (C.survive) {
+    war.timeLeft -= dt;
+    if (war.timeLeft > 0 && live.length + war.toSpawn < C.max) war.toSpawn++;
+    if (war.timeLeft <= 0) { war.toSpawn = 0; if (!war.retreat) { war.retreat = true; for (const e of live) { e.state = 'retreat'; e.moveTo = new THREE.Vector3(e.root.position.x, 0, A.spawns[0][2] - 10); e.speed = 4; } } }
+  }
+  if (war.toSpawn > 0) { war.spawnT -= dt; if (war.spawnT <= 0) { spawnEnemy(); war.toSpawn--; war.spawnT = rnd(0.3, 0.8); } }
+  if (!C.survive) {
+    if (war.toSpawn === 0 && live.length <= (C.overlap ?? 1) && war.wave < C.waves.length - 1) startWave(war.wave + 1);
+    if (C.boss && war.wave === C.waves.length - 1 && !war.bossSpawned && war.toSpawn === 0) { war.bossSpawned = true; spawnBoss(); hint(`<b>${C.boss.name}</b> 등장! 집중 사격!`, 4); }
+    if (war.toSpawn === 0 && live.length === 0 && war.wave === C.waves.length - 1 && (!C.boss || war.bossSpawned)) war.won = true;
+  } else if (war.retreat && (live.length === 0 || war.timeLeft < -4)) { for (const e of live) { e.inUse = false; e.root.visible = false; e.state = 'dead'; } war.won = true; }
+  if (war.boss) $('foeFill').style.width = Math.max(0, war.boss.hp / C.boss.hp * 100) + '%';
+  // objective text
+  war.objT -= dt;
+  if (war.objT <= 0) {
+    war.objT = 0.25;
+    if (C.survive) setObjective(`${C.title} · 버티기 ${Math.max(0, Math.ceil(war.timeLeft))}초 · 처치 ${war.kills}`);
+    else { let left = live.length + war.toSpawn; for (let i = war.wave + 1; i < C.waves.length; i++) left += C.waves[i]; setObjective(`${C.title} · 웨이브 ${war.wave + 1}/${C.waves.length} · 남은 적 ${left}`); }
+  }
+  // artillery
+  if (C.shells) {
+    war.shellT -= dt;
+    if (war.shellT <= 0) {
+      war.shellT = (1 / C.shells) * rnd(0.6, 1.4);
+      const nearP = Math.random() < 0.55;
+      const c = nearP ? state.pos : (pick(war.allies.filter(a => a.alive)) || pick(live) || { root: { position: state.pos } }).root?.position || state.pos;
+      const a = Math.random() * 6.28, r = nearP ? rnd(2.5, 11) : rnd(0, 5);
+      shellAt(new THREE.Vector3(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r));
+    }
+  }
+  const playerP = _t.set(state.pos.x, 1.4, state.pos.z);
+  const pSpeed = state.vel.length();
+  const friendsAlive = [...war.allies.filter(a => a.alive), ...alive(war.named)];
+  // enemies
+  for (const e of live) {
+    if (e.state === 'retreat') continue;
+    if (e.state === 'advance' && !e.moveTo) e.state = 'fight';
+    if (e.state === 'fight') {
+      e.repost -= dt;
+      if (e.repost <= 0) { e.repost = rnd(8, 15); const z = Math.min(A.advanceTo, e.root.position.z + rnd(2, 6) * Math.sign(A.start.z - e.root.position.z)); e.moveTo = new THREE.Vector3(THREE.MathUtils.clamp(e.root.position.x + rnd(-4, 4), A.posts[0], A.posts[1]), 0, z); e.state = 'advance'; }
+    }
+    // pick a target
+    e.tgtT = (e.tgtT ?? 0) - dt;
+    if (e.tgtT <= 0) { e.tgtT = rnd(2, 4); e.tgt = Math.random() < (C.focus ?? 0.55) || !friendsAlive.length ? null : pick(friendsAlive); }
+    if (e.tgt && (e.tgt.dead || e.tgt.alive === false)) e.tgt = null;
+    const tp = e.tgt ? (e.tgt.root.position.clone().setY(1.2)) : playerP;
+    if (!e.moveTo) e.faceTo(tp, Math.min(1, dt * 5));
+    e.fireT -= dt * (e.moveTo ? 0.5 : 1);
+    if (e.fireT <= 0) {
+      if (e.burst <= 0) { e.burst = 1 + Math.floor(Math.random() * (e.boss ? 5 : 3)); }
+      e.burst--; e.fireT = e.burst > 0 ? 0.13 : (C.fireGap || 2.2) * rnd(0.7, 1.3) * (e.boss ? 0.6 : 1);
+      if (e.root.position.distanceTo(tp) > 75) continue;
+      e.shootFx(); warGunSound(e.root.position);
+      const m = e.muzzleWorld(_m);
+      if (!e.tgt) {
+        const d = m.distanceTo(playerP);
+        let p = (C.acc || 0.12) * THREE.MathUtils.clamp(1.5 - d / 35, 0.35, 1.3) * (e.elite ? 1.3 : 1) * (e.boss ? 1.6 : 1);
+        if (pSpeed > 2.5) p *= 0.6;
+        const cov = inCover(e.root.position); if (cov) p *= 0.22;
+        const hit = Math.random() < p;
+        const end = playerP.clone().add(new THREE.Vector3(rnd(-1, 1), rnd(-0.8, 0.6), rnd(-1, 1)).multiplyScalar(hit ? 0.2 : 1.6));
+        if (cov && !hit) end.y = 0.6;
+        tracer(m, end);
+        if (hit) hurtPlayer((C.dmg || 8) * (e.boss ? 1.5 : 1));
+      } else {
+        tracer(m, tp.clone().add(new THREE.Vector3(rnd(-0.6, 0.6), rnd(-0.4, 0.4), rnd(-0.6, 0.6))));
+        if (e.tgt.isTrooper && Math.random() < 0.09 && e.tgt.damage(1)) onAllyDown(e.tgt);
+      }
+    }
+  }
+  // allied troopers and named squadmates return fire
+  for (const a of [...war.allies, ...alive(war.named)]) {
+    if (a.isTrooper && !a.alive) continue;
+    const pos = a.root.position;
+    a._tgt = a._tgt && a._tgt.alive ? a._tgt : nearest(live, pos);
+    if (!a._tgt) continue;
+    const tp = a._tgt.root.position;
+    if (a.isTrooper) a.faceTo(tp, Math.min(1, dt * 4));
+    else { const ty = Math.atan2(tp.x - pos.x, tp.z - pos.z); const dy = Math.atan2(Math.sin(ty - a.root.rotation.y), Math.cos(ty - a.root.rotation.y)); a.root.rotation.y += THREE.MathUtils.clamp(dy, -dt * 4, dt * 4); }
+    a._fire = (a._fire ?? rnd(0.5, 2)) - dt;
+    if (a._fire > 0) continue;
+    a._fire = a.isTrooper ? rnd(1.0, 2.2) : rnd(0.8, 1.6);
+    let m;
+    if (a.isTrooper) { a.shootFx(); m = a.muzzleWorld(_m); } else { npcShot(a); m = (a.handRifle?.userData.muzzle || a.bones.head).getWorldPosition(_m); }
+    warGunSound(pos);
+    tracer(m, tp.clone().setY(rnd(0.8, 1.6)).add(new THREE.Vector3(rnd(-0.5, 0.5), 0, rnd(-0.5, 0.5))));
+    if (Math.random() < (a.isTrooper ? (C.allyAcc ?? 0.13) : 0.2) && !a._tgt.boss) { if (a._tgt.damage(1)) onEnemyKilled(a._tgt, false); }
+  }
+}
+// one battle; resolves when every wave is beaten (or the timer runs out in survive mode)
+async function battle(C) {
+  const A = war.area;
+  freeTroopers();
+  war.cfg = C; war.active = true; war.won = false; war.kills = 0; war.wave = 0; war.toSpawn = 0; war.hitT = 9; war.shellT = 4; war.retreat = false; war.boss = null; war.bossSpawned = false; war.deadAllies = 0;
+  war.timeLeft = C.survive || 0;
+  // allies dug in along our line
+  const posts = A.allyPosts.slice();
+  for (let i = 0; i < (C.allies ?? 4); i++) {
+    const t = trooper(C.allyFaction || 'ally'); t.isTrooper = true; t.hp = 3;
+    const p = posts[i % posts.length];
+    t.root.position.set(p.x + rnd(-0.3, 0.3), 0, p.z); t.root.rotation.y = Math.PI; t.kneel = Math.random() < 0.6;
+    war.allies.push(t);
+  }
+  war.enemies.forEach(e => { e.isTrooper = true; });
+  war.named = C.named || [];
+  war.named.forEach((s, i) => {
+    s.root.visible = true; s.override = null; s.walk = null; s.root.rotation.x = 0; s.root.position.y = 0; s.setOutfit('army'); s.setGear(true);
+    const side = i % 2 ? 1 : -1, k = Math.floor(i / 2) + 1;
+    s.root.position.set(A.start.x + side * (1.6 + k * 1.4), 0, A.allyZ); s.root.rotation.y = Math.PI;
+    armed(s, true);
+  });
+  state.pos.copy(A.start); state.vel.set(0, 0, 0); state.yaw = 0; state.pitch = 0;
+  state.hp = 100; state.ammo = 30; state.reserve = Math.max(state.reserve, 240); state.reloading = 0;
+  camera.position.copy(eyeFromState()); camera.fov = 70; camera.updateProjectionMatrix();
+  setCine(false);
+  $('ammo').classList.remove('hidden'); $('hp').classList.remove('hidden');
+  fade(0, 0.6);
+  startWave(0);
+  if (C.boss) war.bossSpawned = false;
+  if (!war.tutorial) { war.tutorial = true; hint('<b>모래주머니 뒤에 바짝 붙으면</b> 적 총탄을 대부분 막는다 · 맞지 않으면 체력이 회복된다 · <b>빨간 원</b> = 포탄 낙하 지점, 피해!', 10); }
+  await until(() => war.won);
+  war.active = false; setObjective(null); hideHint();
+  shells.forEach(s => s.ring.removeFromParent()); shells.length = 0;
+  $('foe').classList.add('hidden');
+  war.named.forEach(s => { if (s.aim) s.setAim(false); });
+  await wait(1.0);
+}
+// enemy troopers can be hit by the player's rifle
+function hitTrooper(t, head) {
+  if (!t.alive || t.faction === 'ally' || (war.cfg && war.cfg.allyFaction === t.faction)) return;
+  $('hitmark').classList.remove('on'); void $('hitmark').offsetWidth; $('hitmark').classList.add('on');
+  audio.hit();
+  if (t.damage(head ? 3 : 1)) onEnemyKilled(t, true);
+}
+
+// ================================================================== CAMPAIGN 2: 하사 → 원수 (war with Japan)
+const alive = arr => arr.filter(s => s && !s.dead);
+const F = friends; // 0 최서준, 1 이도윤, 2 박지호, 3 정우진, 4 한승민, 5 윤재현, 6 강민성, 7 오세훈
+const AREAS = {
+  base(peace) {
+    const B = peace ? null : world.buildBaseWar();
+    return { name: 'base', center: new THREE.Vector3(0, 0, 0), bounds: LAYOUT.bounds, start: new THREE.Vector3(0, 0, -8.1), allyZ: -8.65, cover: B ? B.cover : [{ type: 'box', minX: -9.5, maxX: 9.5, minZ: -9.9, maxZ: -9.1 }],
+      spawns: [[-18, 18, -37, -35], [-28, -25, -32, -18], [25, 28, -32, -18]], posts: [-18, 18, -33, -16], advanceTo: -13,
+      allyPosts: [-15, -12.5, -7, -4.5, 4.5, 7, 12.5, 15, -17, 17].map(x => new THREE.Vector3(x, 0, -8.75)) };
+  },
+  front() {
+    const Fr = world.buildFront(), c = Fr.center.z;
+    return { name: 'front', center: Fr.center, bounds: Fr.bounds, start: new THREE.Vector3(0, 0, c + 7.3), allyZ: c + 6.95, cover: Fr.cover,
+      spawns: [[-20, 20, c - 52, c - 48], [-30, -27, c - 40, c - 22], [27, 30, c - 40, c - 22]], posts: [-19, 19, c - 40, c - 12], advanceTo: c - 4,
+      allyPosts: [-16, -13, -10, -7.5, -2.5, 2.5, 7.5, 10, 13, 16].map(x => new THREE.Vector3(x, 0, c + 6.9)) };
+  },
+};
+function setupArea(name, mood, peace = false) {
+  const A = AREAS[name](peace);
+  world.setFocus(A.center.x, A.center.z);
+  world.setMood(mood);
+  state.night = mood === 'night'; flashlight.intensity = 0;
+  if (mood === 'night' && !peace) { world.hemi.intensity = 0.34; scene.fog.far = 110; } // battle-lit night (flares, fires): silhouettes stay readable
+  if (world.exam) { world.exam.group.visible = false; world.colliders = world.colliders.filter(c => !c.exam); }
+  if (world.dojang) world.dojang.group.visible = false;
+  if (world.baseWar) world.baseWar.group.visible = name === 'base' && !peace;
+  boars.forEach(b => { b.state = 'hidden'; b.root.visible = false; });
+  for (const tg of world.targets) { tg.up = false; tg.down = false; tg.targetAngle = -Math.PI / 2; }
+  sq.mode = null; state.onBoarKill = null; state.shooting = false; state.melee = false; kickVM.visible = false; setKickButtons(false);
+  state.bounds = A.bounds;
+  war.area = A;
+  return A;
+}
+function resetCast() {
+  for (const s of [...friends, sergeant, general, minjun]) {
+    if (s.aim) s.setAim(false);
+    s.setOutfit('army'); s.setGear(true); s.override = null; s.walk = null; s.gesture = null;
+    s.root.rotation.set(0, 0, 0); s.root.position.y = 0; s.eyesShut = false; s.lookTarget = null; s.smile = 0;
+    if (s !== minjun) s.root.visible = false;
+  }
+  sgtRifle.visible = false;
+}
+const off = (A, x, z) => new THREE.Vector3(A.start.x + x, 0, A.start.z + z);
+function place(s, p, look) { s.root.visible = true; s.root.position.set(p.x, 0, p.z); s.root.rotation.set(0, 0, 0); s.override = null; if (look) faceToward(s, look); s.setPose('idle'); }
+function who(s) { return s === minjun ? 'player' : s === sergeant ? 'sergeant' : s === general ? 'general' : s.p.name; }
+function closeUp(s, d = 1.25, side = 0.35) { shot({ from: frontCam(s, d + 0.35, side, 0), to: frontCam(s, d, side * 0.7, 0), lookFrom: headPos(s, -0.1), lookTo: headPos(s, -0.05), dur: 3, fov: 35 }); }
+async function line(s, text, smile = 0.2, cam = true) { if (cam) closeUp(s); await say(who(s), text, { speaker: s, smile }); }
+async function radio(text) { audio.blip(); await say('📻 본부 (무전)', text); }
+async function narr(text) { await say('narr', text); }
+// speaker in front of a short row of listeners (minjun in the middle)
+async function briefing(A, speaker, row, lines) {
+  const sp = off(A, 0, 3.6), rowZ = 5.6;
+  place(speaker, sp, off(A, 0, rowZ)); speaker.setPose('handsBack');
+  const all = [...row]; all.splice(Math.floor(all.length / 2), 0, minjun);
+  all.forEach((s, i) => { place(s, off(A, (i - (all.length - 1) / 2) * 0.95, rowZ), sp); s.setPose('parade'); s.lookTarget = headPos(speaker); });
+  speaker.lookTarget = headPos(minjun);
+  shot({ from: off(A, 3.2, rowZ + 3.5).setY(2.3), to: off(A, 2.4, rowZ + 2.8).setY(2.0), lookFrom: off(A, 0, 4.4).setY(1.2), dur: 3.5, fov: 45 });
+  await fade(0, 0.8);
+  for (const [s, t, sm] of lines) await line(s || speaker, t, sm ?? 0.1);
+}
+const KNEEL = { thighL: [-1.5, 0, -0.1], kneeL: [1.45, 0, 0], ankleL: [0.05, 0, 0], thighR: [-0.05, 0, 0.12], kneeR: [1.55, 0, 0], ankleR: [0.6, 0, 0], spine: [0.22, 0, 0], neck: [-0.1, 0, 0], shoulderL: [-0.85, 0, -0.1], shoulderR: [-0.95, 0, 0.1], elbowL: [-0.6, 0, 0], elbowR: [-0.5, 0, 0] };
+// a friend falls: minjun kneels beside him for the last words
+async function fallen(s, A, lines, cry, { at = null } = {}) {
+  setCine(true);
+  if (s.aim) s.setAim(false); (s.slung || []).forEach(o => { o.visible = false; });
+  const p = at || off(A, 1.6, 1.4);
+  for (const o of [...friends, sergeant, general]) if (o !== s) { if (o.aim) o.setAim(false); o.root.visible = false; }
+  s.root.visible = true; s.walk = null; s.override = { shoulderL: [0.2, 0, -0.5], shoulderR: [-0.3, 0, 0.4], elbowR: [-0.8, 0, 0] }; s.gesture = null; s.lookTarget = null;
+  s.root.position.set(p.x, 0.1, p.z); s.root.rotation.set(-1.42, 0, 0); s.eyesShut = false; s.smile = 0;
+  minjun.root.visible = true; minjun.override = KNEEL; minjun.lookTarget = null;
+  minjun.root.position.set(p.x + 0.62, 0.52 - 0.98 * minjun.p.height, p.z - 1.05); minjun.root.rotation.set(0, -Math.PI / 2, 0);
+  s.root.updateMatrixWorld(true); minjun.root.updateMatrixWorld(true);
+  const head = headPos(s, -0.05);
+  minjun.lookTarget = head.clone();
+  shot({ from: new THREE.Vector3(p.x - 2.4, 1.9, p.z - 0.2), to: new THREE.Vector3(p.x - 2.0, 1.6, p.z - 0.5), lookFrom: new THREE.Vector3(p.x + 0.2, 0.4, p.z - 1.1), dur: 3, fov: 42 });
+  await fade(0, 0.6);
+  await wait(1.2);
+  const faceCam = () => shot({ from: head.clone().add(new THREE.Vector3(-0.35, 0.75, 0.25)), to: head.clone().add(new THREE.Vector3(-0.3, 0.62, 0.2)), lookFrom: head, lookTo: head, dur: 3, fov: 38 });
+  const mjCam = () => shot({ from: frontCam(minjun, 1.0, 0.3, -0.3), to: frontCam(minjun, 0.85, 0.25, -0.28), lookFrom: headPos(minjun, -0.08), dur: 3, fov: 38 });
+  for (const [who_, t] of lines) {
+    if (who_ === 'me') { mjCam(); await say('player', t, { speaker: minjun, smile: 0 }); }
+    else { faceCam(); await say(s === sergeant ? 'sergeant' : s === general ? 'general' : s.p.name, t, { speaker: s, smile: who_ === 'smile' ? 0.35 : 0 }); }
+  }
+  s.eyesShut = true; s.smile = 0;
+  faceCam(); await wait(1.6);
+  mjCam(); audio.taps();
+  await say('player', cry, { speaker: minjun, smile: 0 });
+  await wait(1.0);
+  await fade(1, 1.2);
+  s.dead = true; s.root.visible = false; s.override = null; s.root.rotation.set(0, 0, 0); s.root.position.y = 0; s.eyesShut = false;
+  minjun.override = null; minjun.root.position.y = 0; minjun.lookTarget = null;
+}
+// field promotion
+async function promoScene(A, rank, giver, lines, reply = '충성! 명을 받들겠습니다!') {
+  setCine(true);
+  const g = off(A, 0, 3.6), m = off(A, 0, 5.0);
+  place(minjun, m, g); minjun.setPose('parade');
+  if (giver && giver !== 'radio') { place(giver, g, m); giver.setPose('parade'); giver.lookTarget = headPos(minjun); minjun.lookTarget = headPos(giver); }
+  shot({ from: off(A, 2.6, 4.3).setY(1.6), to: off(A, 2.2, 4.3).setY(1.55), lookFrom: off(A, 0, 4.3).setY(1.35), dur: 3, fov: 40 });
+  await fade(0, 0.8);
+  for (const t of lines) { if (giver === 'radio') { closeUp(minjun, 1.3); await radio(t); } else await line(giver, t, 0.25); }
+  promote(rank);
+  closeUp(minjun, 1.3);
+  minjun.playGesture('salute', 2.6);
+  await say('player', reply, { speaker: minjun, smile: 0.2 });
+  if (giver && giver !== 'radio') giver.playGesture('salute', 1.6);
+  await wait(1.0);
+}
+// ---- 하사: timed pop-up range
+function updateTimedRange(dt) {
+  const T = state.timed; if (!T || !T.active || state.mode !== 'play') return;
+  T.t -= dt;
+  for (const tg of world.targets) if (tg.up && !tg.down) { tg.upT -= dt; if (tg.upT <= 0) { tg.up = false; tg.targetAngle = -Math.PI / 2; } }
+  const upN = world.targets.filter(t => t.up && !t.down).length;
+  if (upN < T.conc) { T.popT -= dt; if (T.popT <= 0) { const hid = world.targets.filter(t => !t.up && t.hinge.rotation.x < -1.3); if (hid.length) { const tg = pick(hid); tg.up = true; tg.down = false; tg.targetAngle = 0; tg.upT = T.upTime; audio.targetFall(); } T.popT = 0.35; } }
+  setObjective(`과녁 ${T.hits}/${T.goal} · 남은 시간 ${Math.max(0, Math.ceil(T.t))}초`);
+}
+async function rangeTimed(goal, time, upTime, conc) {
+  for (let attempt = 0; ; attempt++) {
+    for (const tg of world.targets) { tg.up = false; tg.down = false; tg.targetAngle = -Math.PI / 2; }
+    state.targets = world.targets; state.shooting = false;
+    state.timed = { active: true, hits: 0, goal, t: time, upTime, conc, popT: 1.0 };
+    state.pos.copy(LAYOUT.firingPoint); state.yaw = 0; state.pitch = -0.02; state.vel.set(0, 0, 0);
+    state.ammo = 30; state.reserve = 180; state.hp = 100;
+    setCine(false); $('ammo').classList.remove('hidden');
+    hint(attempt ? '다시! 과녁이 <b>금방 내려간다</b> — 빨리 조준하자' : `과녁이 몇 초 뒤 <b>다시 내려간다</b>! ${time}초 안에 ${goal}개를 맞혀라`, 6);
+    await until(() => state.timed.hits >= goal || state.timed.t <= 0);
+    const ok = state.timed.hits >= goal;
+    state.timed.active = false; setObjective(null); hideHint();
+    for (const tg of world.targets) { tg.up = false; tg.targetAngle = -Math.PI / 2; }
+    if (ok) return;
+    setCine(true); minjun.root.position.copy(state.pos); faceToward(minjun, sergeant.root.position);
+    closeUp(sergeant, 1.6);
+    await say('sergeant', `시간 초과! ${state.timed.hits}개다. 다시 한다!`, { speaker: sergeant, smile: 0 });
+  }
+}
+
+async function chapter5() { // 병장 → 하사
+  saveCheckpoint('ssg');
+  await fade(1, 0.8); setCine(true); resetCast();
+  const A = setupArea('base', 'day', true);
+  await caption('일주일 후', 2.0);
+  await caption('부사관 선발 시험 날이다.', 2.4);
+  place(sergeant, new THREE.Vector3(3.2, 0, -7.4), LAYOUT.firingPoint); sergeant.setPose('handsBack');
+  place(minjun, new THREE.Vector3(0.6, 0, -7.2), sergeant.root.position);
+  sergeant.lookTarget = headPos(minjun); minjun.lookTarget = headPos(sergeant);
+  for (const [s, x] of [[F[2], -3.2], [F[4], -4.2], [F[3], -5.2]]) { place(s, new THREE.Vector3(x, 0, -5.8), minjun.root.position); s.setPose('handsBack'); }
+  shot({ from: [-2, 2.2, -2.5], to: [-1.2, 2.0, -3.2], lookFrom: [1.6, 1.2, -7.3], dur: 4, fov: 45 });
+  await fade(0, 1.0);
+  await line(sergeant, '병장 김민준! 너를 부사관 후보로 추천했다.', 0.3);
+  await line(minjun, '저, 저를요?', 0.4);
+  await line(sergeant, '오늘 시험은 사격이다. 이번 과녁은 몇 초 만에 다시 내려간다.', 0.1);
+  await line(sergeant, '45초 안에 과녁 15개! 실패하면 처음부터 다시다.', 0);
+  bark(F[2], '민준아, 할 수 있어!', 2.4);
+  await line(minjun, '알겠습니다! 해내겠습니다!', 0.3);
+  await fade(1, 0.5); await fade(0, 0.5);
+  await rangeTimed(15, 45, 2.4, 3);
+  await wait(0.8);
+  setCine(true);
+  place(minjun, new THREE.Vector3(0.6, 0, -7.2), sergeant.root.position); minjun.lookTarget = headPos(sergeant);
+  sergeant.playGesture('thumbsUp', 2.4);
+  await line(sergeant, '훌륭하다! 오늘부로 너는 부사관이다.', 0.9);
+  promote('ssg');
+  closeUp(minjun); minjun.playGesture('salute', 2.6);
+  await say('player', '충성! 하사 김민준, 감사합니다!', { speaker: minjun, smile: 0.8 });
+  bark(F[4], '하사님이시다~!', 2.2); setTimeout(() => bark(F[3], '와, 진짜 빠르다!', 2.2), 700);
+  F[2].playGesture('clap', 2); F[4].playGesture('raiseHand', 2);
+  await wait(2.2);
+  await fade(1, 1.2);
+}
+
+async function chapter6() { // 하사 → 중사: night exercise against the red-band opposing force
+  saveCheckpoint('sfc');
+  await fade(1, 0.8); setCine(true); resetCast();
+  const A = setupArea('base', 'night', true);
+  await caption('한 달 후', 2.0);
+  await caption('야간 대항군 훈련', 2.4);
+  await briefing(A, sergeant, [F[4], F[3]], [
+    [sergeant, '오늘은 야간 대항군 훈련이다. 헬멧에 빨간 띠를 두른 게 대항군이다.'],
+    [sergeant, '훈련탄이라 죽지는 않는다. 하지만 맞으면 엄청 아프다!'],
+    [F[4], '이번엔 같은 편이다, 민준아. 등 뒤는 맡겨!', 0.6],
+    [sergeant, '김민준 하사가 분대를 지휘한다. 모래주머니 뒤에서 버텨라!'],
+  ]);
+  await fade(1, 0.5);
+  await battle({ title: '대항군 훈련', faction: 'opfor', waves: [4, 5, 6], acc: 0.1, dmg: 6, fireGap: 2.6, allies: 3, named: [F[4], F[3]], shells: 0 });
+  setCine(true);
+  await fade(1, 0.6);
+  await promoScene(A, 'sfc', sergeant, ['훈련 끝! 대항군 전멸이다.', '김민준, 훌륭한 지휘였다. 오늘부로 중사다!'], '충성! 감사합니다, 상사님!');
+  // ominous news
+  await fade(1, 0.8);
+  place(F[2], off(A, -0.9, 5.0), minjun.root.position); F[2].lookTarget = headPos(minjun); minjun.lookTarget = headPos(F[2]);
+  shot({ from: off(A, 2.5, 6.5).setY(1.7), lookFrom: off(A, -0.4, 5).setY(1.5), dur: 3, fov: 42 });
+  await fade(0, 0.6);
+  audio.blip();
+  await say('📺 뉴스 속보', '일본 자위대, 동해에서 대규모 상륙 훈련… 정부 "긴장 고조, 예의 주시"');
+  await line(F[2], '민준아… 설마 전쟁 나는 건 아니겠지?', 0);
+  await line(minjun, '…설마. 훈련이겠지.', 0);
+  await fade(1, 1.4);
+}
+
+// ---------- war chapters
+async function warIntro(area, mood) { await fade(1, 0.8); setCine(true); resetCast(); freeTroopers(); return setupArea(area, mood); }
+
+async function chapter7() { // 중사 → 상사: the war begins at the base
+  saveCheckpoint('war1');
+  const A = await warIntro('base', 'smoke');
+  await caption('다음 날 새벽 4시', 2.2);
+  audio.siren(9);
+  place(minjun, new THREE.Vector3(0, 0, 11.5), new THREE.Vector3(0, 0, 0));
+  shot({ from: [3.5, 1.7, 6], to: [2.8, 1.8, 5.2], lookFrom: [0, 1.4, 12], lookTo: [-2, 3, 13], dur: 5, fov: 50 });
+  await fade(0, 1.0);
+  setTimeout(() => explode(new THREE.Vector3(-6, 0, 14.5), 0), 600);
+  setTimeout(() => explode(new THREE.Vector3(9, 0, 13.5), 0), 1900);
+  await wait(1.0);
+  await line(minjun, '뭐, 뭐야?! 폭발이다!', 0);
+  await caption('일본이 대한민국에 선전포고를 했다.', 2.8);
+  await briefing(A, general, [F[7], F[2], F[4], F[3]], [
+    [general, '제군들! 오늘 새벽, 일본이 대한민국에 전쟁을 선포했다!'],
+    [general, '적 상륙부대가 해안을 넘어 이 기지까지 밀려오고 있다.'],
+    [general, '여기서 막지 못하면 뒤에 있는 가족들이 위험하다. 전원 전투 준비!'],
+    [F[7], '민준아… 나 무서워.', 0],
+    [minjun, '세훈아, 내 옆에 붙어 있어. 같이 살아서 돌아가자.', 0.1],
+    [sergeant, '사격장 모래주머니 라인으로! 뛰어!!'],
+  ]);
+  general.root.visible = false;
+  await fade(1, 0.5);
+  await battle({ title: '기지 방어', waves: [5, 6, 7], acc: 0.12, dmg: 7, fireGap: 2.4, allies: 6, named: [F[7], F[2], F[4], F[3]], shells: 0.04, shellDmg: 35 });
+  setCine(true);
+  explode(off(A, 2.2, 1.0), 0);
+  await wait(0.6);
+  await fallen(F[7], A, [
+    ['', '미, 민준아… 나 좀… 다친 것 같아…'],
+    ['me', '세훈아! 정신 차려! 의무병!! 여기 의무병!!'],
+    ['', '하하… 같이… 살아서 돌아가자고 했는데…'],
+    ['smile', '엄마한테… 미안하다고… 전해 줘…'],
+  ], '세훈아!!! 오세훈!!!');
+  await promoScene(A, 'msg', general, ['…오세훈 일병의 희생은 잊지 않겠다.', '김민준, 오늘 네가 이 기지를 지켰다. 지금부터 너는 상사다. 분대를 맡아라.']);
+  place(sergeant, off(A, 1.0, 5.4), minjun.root.position); sergeant.lookTarget = headPos(minjun);
+  await line(sergeant, '…이제 너랑 나랑 같은 계급이네. 꼭 살아남자, 민준아.', 0.2);
+  await fade(1, 1.2);
+}
+
+async function chapter8() { // 상사 → 원사: night attack
+  saveCheckpoint('war2');
+  const A = await warIntro('base', 'night');
+  await caption('그날 밤', 2.0);
+  await briefing(A, sergeant, [F[6], F[2], F[4]], [
+    [sergeant, '정찰대 보고다. 적이 어둠을 틈타 다시 온다.'],
+    [sergeant, '이번엔 포격도 더 많을 거다. 빨간 원이 보이면 무조건 피해라!'],
+    [F[6], '세훈이 몫까지… 내가 다 갚아 준다.', 0],
+    [minjun, '민성아, 흥분하지 마. 엄폐부터 해.', 0],
+  ]);
+  await fade(1, 0.5);
+  await battle({ title: '야간 기지 방어', waves: [6, 7, 8], acc: 0.13, dmg: 8, fireGap: 2.3, allies: 6, named: [F[6], F[2], F[4]], shells: 0.06, shellDmg: 38 });
+  setCine(true);
+  await fallen(F[6], A, [
+    ['', '헉… 민준아… 미안… 엄폐… 안 했어…'],
+    ['me', '말하지 마! 지혈하면 괜찮아!'],
+    ['smile', '세훈이… 혼자 두면… 외로울 거야… 내가… 가 볼게…'],
+  ], '강민성!!! 눈 떠!!!');
+  await promoScene(A, 'sgm', 'radio', ['기지 방어 성공을 확인했다.', '김민준 상사, 원사로 진급한다. 남은 병력을 이끌고 동부 전선으로 이동하라.'], '…알겠습니다. 이동하겠습니다.');
+  await fade(1, 1.2);
+}
+
+async function chapter9() { // 원사 → 준위: the eastern front at dusk
+  saveCheckpoint('war3');
+  const A = await warIntro('front', 'dusk');
+  await caption('사흘 후 · 동부 전선', 2.6);
+  await briefing(A, general, [F[5], F[2], F[1], F[0]], [
+    [general, '여기가 동부 마지막 방어선이다. 뚫리면 서울까지 막을 게 없다.'],
+    [general, '적은 저 폐허 뒤에 숨어서 쏜다. 머리를 내밀 때를 노려라.'],
+    [F[5], '민준아, 나 고향이 바로 이 근처야. 절대 못 내줘.', 0.1],
+    [minjun, '재현아, 같이 지키자.', 0.2],
+  ]);
+  general.root.visible = false;
+  await fade(1, 0.5);
+  await battle({ title: '동부 전선 방어', waves: [7, 8, 9], acc: 0.14, dmg: 8, fireGap: 2.2, allies: 7, named: [F[5], F[2], F[1], F[0]], shells: 0.08, shellDmg: 40 });
+  setCine(true);
+  await fallen(F[5], A, [
+    ['', '민준아… 저기… 노을 봐… 우리 동네… 노을이야…'],
+    ['me', '재현아, 보지 마! 나만 봐! 의무병!!'],
+    ['smile', '…지켰지? 우리 동네… 지킨 거지…?'],
+    ['me', '그래… 지켰어. 네가 지켰어…'],
+  ], '윤재현!!!');
+  await promoScene(A, 'wo', general, ['김민준. 너는 이제 준위다.', '병사들이 너를 보고 버틴다. 쓰러지지 마라.']);
+  await fade(1, 1.2);
+}
+
+async function chapter10() { // 준위 → 소위: hold in the smoke until reinforcements
+  saveCheckpoint('war4');
+  const A = await warIntro('front', 'smoke');
+  await caption('엿새째 · 연막 속의 전선', 2.6);
+  await briefing(A, sergeant, [F[1], F[2], F[0]], [
+    [sergeant, '적이 연막을 쳤다! 쉬지 않고 밀고 올 거다.'],
+    [sergeant, '증원 부대가 도착할 때까지 75초! 무조건 버텨라!'],
+    [F[1], '태권도 할 때처럼… 이번에도 살살 해 줄 리가 없겠지.', 0.3],
+  ]);
+  await fade(1, 0.5);
+  await battle({ title: '증원까지 버티기', survive: 75, max: 10, acc: 0.15, dmg: 9, fireGap: 2.1, allies: 6, named: [F[1], F[2], F[0]], shells: 0.1, shellDmg: 40 });
+  setCine(true);
+  await fallen(F[1], A, [
+    ['', '민준아… 증원… 왔어…?'],
+    ['me', '왔어! 다 왔어! 그러니까 버텨, 도윤아!'],
+    ['smile', '다행이다… 그럼… 나 조금만… 쉴게…'],
+  ], '이도윤!!! 쉬지 마!!!');
+  await promoScene(A, 'lt2', general, ['전장 임관이다. 김민준, 오늘부터 너는 소위, 장교다.', '장교는 부하보다 먼저 서고, 부하보다 늦게 쉰다.'], '충성! 소위 김민준, 명심하겠습니다!');
+  await fade(1, 1.2);
+}
+
+async function chapter11() { // 소위 → 중위: night assault
+  saveCheckpoint('war5');
+  const A = await warIntro('front', 'night');
+  await caption('열흘째 밤', 2.2);
+  await briefing(A, sergeant, [F[0], F[2], F[3]], [
+    [sergeant, '김 소위님, 적 정예 부대가 야습을 해 온다는 첩보입니다.'],
+    [minjun, '상사님, 저한테 존댓말 하지 마세요… 어색합니다.', 0.3],
+    [sergeant, '군대는 계급이지, 소위님. …살아서 술 한잔 사라.', 0.4],
+    [F[0], '민준아, 이번에도 내가 네 옆이다.', 0.2],
+  ]);
+  await fade(1, 0.5);
+  await battle({ title: '야습 저지', waves: [8, 9, 10], elite: 0.2, acc: 0.16, dmg: 9, fireGap: 2.0, allies: 7, named: [F[0], F[2], F[3]], shells: 0.08, shellDmg: 42 });
+  setCine(true);
+  await fallen(F[0], A, [
+    ['', '민준아… 첫날… 기억나? 내가 너 깨웠잖아…'],
+    ['me', '서준아, 기억나! 그러니까 오늘도 일어나야지!'],
+    ['smile', '이번엔… 네가 나 좀… 깨워 줘…'],
+  ], '최서준!!! 일어나!!!');
+  await promoScene(A, 'lt1', 'radio', ['야습 저지를 확인했다. 김민준 소위, 중위로 진급한다.', '적의 다음 목표는 중부 보급로다. 대비하라.'], '…예. 알겠습니다.');
+  await fade(1, 1.2);
+}
+
+async function chapter12() { // 중위 → 대위
+  saveCheckpoint('war6');
+  const A = await warIntro('front', 'day');
+  await caption('보름째 · 중부 보급로', 2.4);
+  await briefing(A, general, [F[3], F[2], F[4]], [
+    [general, '적 주력 부대가 정면으로 온다. 숫자가 지금까지와 다르다.'],
+    [general, '김민준 중위, 자네가 이 전선의 중심이다.'],
+    [F[3], '민준아, 이번엔 내가 이긴다고 했었지? 적한테는 꼭 이길게.', 0.3],
+  ]);
+  general.root.visible = false;
+  await fade(1, 0.5);
+  await battle({ title: '보급로 사수', waves: [9, 10, 12], acc: 0.17, dmg: 10, fireGap: 1.9, allies: 8, named: [F[3], F[2], F[4]], shells: 0.12, shellDmg: 42 });
+  setCine(true);
+  await fallen(F[3], A, [
+    ['', '민준아… 봤지? 나… 이겼다…'],
+    ['me', '그래, 네가 이겼어! 그러니까 눈 감지 마!'],
+    ['smile', '하하… 처음으로… 너한테… 이겼네…'],
+  ], '정우진!!!');
+  await promoScene(A, 'cpt', general, ['김민준, 대위로 진급한다. 이제 중대를 이끈다.', '…슬퍼할 시간은 전쟁이 끝난 뒤에 주겠다.']);
+  await fade(1, 1.2);
+}
+
+async function chapter13() { // 대위 → 소령: 박태훈 상사
+  saveCheckpoint('war7');
+  const A = await warIntro('front', 'dusk');
+  await caption('스무날째 · 해 질 녘', 2.4);
+  await briefing(A, sergeant, [F[2], F[4]], [
+    [sergeant, '김 대위님. 처음 사격장에서 과녁 맞히던 이등병이 벌써 대위라니.', 0.3],
+    [minjun, '다 상사님 덕분입니다.', 0.3],
+    [sergeant, '자, 오늘도 살아남읍시다. 포격이 심합니다. 빨간 원 조심하십시오!'],
+  ]);
+  await fade(1, 0.5);
+  await battle({ title: '해 질 녘 방어전', waves: [10, 11, 12], acc: 0.18, dmg: 10, fireGap: 1.8, allies: 8, named: [sergeant, F[2], F[4]], shells: 0.14, shellDmg: 45 });
+  // a shell lands on minjun — the sergeant shoves him away
+  setCine(true);
+  place(minjun, off(A, 0.6, 1.0), off(A, 0, -6)); place(sergeant, off(A, -1.2, 1.6), minjun.root.position);
+  if (sergeant.aim) sergeant.setAim(false);
+  shot({ from: off(A, -4, 5).setY(2.2), lookFrom: off(A, 0, 0.6).setY(1), dur: 2.5, fov: 45 });
+  await fade(0, 0.4);
+  shellAt(off(A, 0.6, 0.6), 1.4);
+  await wait(0.5);
+  await say('sergeant', '김민준!!! 피해!!!', { speaker: sergeant });
+  walkTo(sergeant, off(A, 0.4, 0.9), 6);
+  animate(minjun.root.position, 'x', minjun.root.position.x + 2.2, 0.5);
+  await wait(0.9);
+  await fallen(sergeant, A, [
+    ['', '크윽… 괜찮으십니까… 대위님…'],
+    ['me', '상사님!! 왜… 왜 그러셨어요!!'],
+    ['smile', '민준아… 처음 너 깨우던 날… 기억나냐… 늦잠꾸러기 이등병…'],
+    ['smile', '넌… 좋은 군인이… 됐다. 충…성…'],
+  ], '상사님!!! 박태훈 상사님!!!', { at: off(A, 0.4, 1.6) });
+  await promoScene(A, 'maj', general, ['박태훈 상사는 마지막까지 군인이었다.', '김민준, 소령으로 진급한다. 그의 몫까지 싸워라.'], '…충성. 반드시 이기겠습니다.');
+  await fade(1, 1.2);
+}
+
+async function chapter14() { // 소령 → 중령: 한승민
+  saveCheckpoint('war8');
+  const A = await warIntro('front', 'smoke');
+  await caption('한 달째 · 포연 속에서', 2.4);
+  await briefing(A, F[4], [F[2]], [
+    [F[4], '민준아… 아니, 소령님. 이제 우리 동기 셋밖에 안 남았어.', 0],
+    [F[2], '승민아, 그런 말 하지 마. 끝까지 같이 간다.', 0],
+    [minjun, '정예 부대가 섞여 있다. 머리를 노려. 가자!', 0],
+  ]);
+  await fade(1, 0.5);
+  await battle({ title: '포연 속 방어선', waves: [10, 12, 13], elite: 0.3, acc: 0.19, dmg: 11, fireGap: 1.8, allies: 8, named: [F[4], F[2]], shells: 0.16, shellDmg: 46 });
+  setCine(true);
+  await fallen(F[4], A, [
+    ['', '민준아… 태권도… 다음엔 꼭 이기려고… 했는데…'],
+    ['me', '다음에 하자! 몇 번이고 져 줄게! 그러니까…!'],
+    ['smile', '…지는 건… 싫어… 그러니까… 네가 이겨… 이 전쟁…'],
+  ], '한승민!!!');
+  await promoScene(A, 'ltc', general, ['김민준, 중령으로 진급한다.', '이제 반격을 준비한다. 자네가 선두에 선다.']);
+  await fade(1, 1.2);
+}
+
+async function chapter15() { // 중령 → 대령: counter-attack, 박지호 badly wounded (survives)
+  saveCheckpoint('war9');
+  const A = await warIntro('front', 'day');
+  await caption('반격 작전', 2.4);
+  await briefing(A, general, [F[2]], [
+    [general, '드디어 반격이다. 적 전진기지를 무너뜨린다!'],
+    [F[2], '민준아. 우리 둘만 남았다. …다 같이 왔으면 좋았을 텐데.', 0],
+    [minjun, '지호야, 너는 절대 안 보낸다. 가자!', 0.1],
+  ]);
+  general.root.visible = false;
+  await fade(1, 0.5);
+  await battle({ title: '반격 작전', waves: [11, 12, 14], elite: 0.3, acc: 0.2, dmg: 11, fireGap: 1.7, allies: 9, named: [F[2]], shells: 0.16, shellDmg: 46 });
+  setCine(true);
+  // 박지호: hit in the leg — evacuated alive
+  const p = off(A, 1.6, 1.4);
+  F[2].root.visible = true; if (F[2].aim) F[2].setAim(false);
+  F[2].override = { thighL: [-1.45, 0, -0.18], thighR: [-1.2, 0, 0.12], kneeL: [0.25, 0, 0], kneeR: [1.3, 0, 0], ankleL: [0.3, 0, 0], ankleR: [-0.2, 0, 0], spine: [-0.18, 0, 0] };
+  F[2].root.position.set(p.x, 0.16 - 0.98 * F[2].p.height, p.z); F[2].root.rotation.set(0, Math.PI, 0);
+  place(minjun, off(A, 1.6, 0.4), p); minjun.root.position.y = 0; minjun.override = KNEEL; minjun.root.position.y = 0.52 - 0.98 * minjun.p.height;
+  F[2].lookTarget = headPos(minjun, -0.3); minjun.lookTarget = headPos(F[2]);
+  shot({ from: off(A, -1.4, 2.6).setY(1.4), to: off(A, -1.0, 2.2).setY(1.3), lookFrom: off(A, 1.6, 0.9).setY(0.7), dur: 3, fov: 42 });
+  await fade(0, 0.6);
+  await line(F[2], '크윽… 다리… 다리를 맞았어…', 0);
+  await line(minjun, '의무병!!! 여기 박지호 후송해!! 당장!!', 0);
+  await line(F[2], '민준아… 나 살 수 있는 거지…?', 0);
+  await line(minjun, '살아. 명령이다. 너까지 가면… 나 진짜 못 버텨.', 0);
+  await line(F[2], '하하… 알았어, 대장님…', 0.4);
+  await fade(1, 0.8);
+  F[2].override = null; F[2].root.position.y = 0; F[2].root.visible = false; F[2].wounded = true;
+  minjun.override = null; minjun.root.position.y = 0;
+  await promoScene(A, 'col', general, ['적 전진기지를 무너뜨렸다! 박지호는 후송됐다. 살 거다.', '김민준, 대령으로 진급한다.']);
+  await fade(1, 1.2);
+}
+
+async function chapter16() { // 대령 → 준장: HQ bombardment, the marshal falls
+  saveCheckpoint('war10');
+  const A = await warIntro('base', 'smoke');
+  await caption('사령부 · 기지', 2.4);
+  await briefing(A, general, [], [
+    [general, '적이 마지막 힘을 모아 사령부를 노린다. 포격이 쏟아질 거다.'],
+    [general, '김민준 대령, 처음 이 기지에서 팔굽혀펴기 하던 게 엊그제 같군.', 0.3],
+    [minjun, '원수님께서 진급시켜 주셨죠. "진급시켜라!" 하시면서요.', 0.3],
+    [general, '하하하! 그랬지. …자, 마지막까지 버텨 보세.', 0.4],
+  ]);
+  general.root.visible = false;
+  await fade(1, 0.5);
+  await battle({ title: '사령부 사수', waves: [10, 12, 14], elite: 0.3, acc: 0.2, dmg: 12, fireGap: 1.7, allies: 9, named: [], shells: 0.26, shellDmg: 48 });
+  setCine(true);
+  place(general, off(A, -1.0, 2.2), off(A, 0, -5)); minjun.root.visible = true;
+  shot({ from: off(A, 3, 5).setY(2.2), lookFrom: off(A, -0.5, 1.8).setY(1.1), dur: 2, fov: 45 });
+  await fade(0, 0.4);
+  shellAt(off(A, -1.0, 2.2), 1.2); await wait(1.4);
+  await fallen(general, A, [
+    ['', '크흐… 김민준… 거기 있나…'],
+    ['me', '원수님!! 움직이지 마십시오! 의무병!!'],
+    ['', '이 나라를… 부탁한다… 자네라면…'],
+    ['smile', '…원수가… 될 수 있을 걸세… 진급… 시켜라… 하하…'],
+  ], '원수님!!! 강대한 원수님!!!', { at: off(A, -1.0, 2.2) });
+  await promoScene(A, 'bg', 'radio', ['국방부다. 강대한 원수의 전사를 확인했다.', '김민준 대령을 준장으로 진급, 전 부대 지휘권을 인계한다.'], '…지휘권, 인수합니다.');
+  await fade(1, 1.2);
+}
+
+async function chapter17() { // 준장 → 소장: the great night battle
+  saveCheckpoint('war11');
+  const A = await warIntro('front', 'night');
+  await caption('두 달째 밤 · 대규모 야간 공세', 2.6);
+  place(minjun, off(A, 0, 5), off(A, 0, -5));
+  shot({ from: off(A, 2, 7).setY(1.8), lookFrom: off(A, 0, 5).setY(1.5), dur: 3, fov: 40 });
+  await fade(0, 0.8);
+  await narr('이제 내 옆에 친구들은 없다. 그래도 병사들이 나를 보고 있다.');
+  await line(minjun, '전 부대! 오늘 밤이 고비다. 한 발짝도 물러서지 마라!', 0);
+  bark(null, '충성!!!', 2.2);
+  await fade(1, 0.5);
+  await battle({ title: '대규모 야간 공세', waves: [12, 13, 15], elite: 0.35, acc: 0.21, dmg: 12, fireGap: 1.6, allies: 10, named: [], shells: 0.18, shellDmg: 48 });
+  setCine(true); await fade(1, 0.5);
+  await promoScene(A, 'mg', 'radio', ['야간 공세 격퇴를 확인했다. 적 사상자 다수.', '김민준 준장, 소장으로 진급한다.']);
+  await fade(1, 1.2);
+}
+
+async function chapter18() { // 소장 → 중장: enemy commander
+  saveCheckpoint('war12');
+  const A = await warIntro('front', 'smoke');
+  await caption('적 지휘관 출현', 2.4);
+  place(minjun, off(A, 0, 5), off(A, 0, -5));
+  shot({ from: off(A, 2, 7).setY(1.8), lookFrom: off(A, 0, 5).setY(1.5), dur: 3, fov: 40 });
+  await fade(0, 0.8);
+  await radio('첩보다. 적 지휘관이 직접 최전선에 나왔다. 그를 쓰러뜨리면 적 전선이 무너진다!');
+  await line(minjun, '…끝을 내자.', 0);
+  await fade(1, 0.5);
+  await battle({ title: '적 지휘관 격파', waves: [12, 14], elite: 0.4, acc: 0.22, dmg: 12, fireGap: 1.6, allies: 10, named: [], shells: 0.2, shellDmg: 48, boss: { name: '적 지휘관', hp: 18 } });
+  setCine(true); await fade(1, 0.5);
+  await promoScene(A, 'ltg', 'radio', ['적 지휘관 사살 확인! 적 전선이 무너지고 있다!', '김민준 소장, 중장으로 진급한다.']);
+  await fade(1, 1.2);
+}
+
+async function chapter19() { // 중장 → 대장: last stand, then ceasefire
+  saveCheckpoint('war13');
+  const A = await warIntro('front', 'dusk');
+  await caption('마지막 전투', 2.4);
+  place(minjun, off(A, 0, 5), off(A, 0, -5));
+  shot({ from: off(A, 2, 7).setY(1.8), lookFrom: off(A, 0, 5).setY(1.5), dur: 3, fov: 40 });
+  await fade(0, 0.8);
+  await radio('적이 남은 전 병력으로 총공세를 시작했다. 휴전 협상이 끝날 때까지 100초만 버텨라!');
+  await line(minjun, '다들… 보고 있지? 마지막이다.', 0);
+  await fade(1, 0.5);
+  await battle({ title: '휴전까지 버티기', survive: 100, max: 14, elite: 0.4, acc: 0.23, dmg: 13, fireGap: 1.5, allies: 10, named: [], shells: 0.22, shellDmg: 50 });
+  setCine(true);
+  audio.siren(4);
+  await radio('전 부대에 알린다. 휴전 협정이 체결되었다. …전쟁이 끝났다.');
+  bark(null, '와아아아아!!!', 2.6); setTimeout(() => bark(null, '살았다… 살았어…!', 2.6), 800);
+  await promoScene(A, 'gen4', 'radio', ['김민준 중장. 대장으로 진급한다.', '…수고했다. 정말 수고했다.'], '…감사합니다.');
+  await fade(1, 1.6);
+}
+
+// memorial stone with the names of the fallen
+let memorial = null;
+function buildMemorial() {
+  if (memorial) return memorial;
+  const g = new THREE.Group(); g.position.set(-4.5, 0, 6.5); scene.add(g);
+  const stone = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 0.35), new THREE.MeshStandardMaterial({ color: 0x55585a, roughness: 0.6 })); stone.position.y = 0.8; stone.castShadow = true; g.add(stone);
+  const names = ['박태훈', '강대한', '오세훈', '강민성', '윤재현', '이도윤', '최서준', '정우진', '한승민'];
+  const c = document.createElement('canvas'); c.width = 768; c.height = 512; const x = c.getContext('2d');
+  x.fillStyle = '#3c4044'; x.fillRect(0, 0, 768, 512); x.fillStyle = '#e8e0c8'; x.textAlign = 'center';
+  x.font = 'bold 56px "Noto Sans KR",sans-serif'; x.fillText('호국 영웅', 384, 80);
+  x.font = 'bold 40px "Noto Sans KR",sans-serif'; names.forEach((n, i) => x.fillText(n, 160 + (i % 3) * 224, 170 + Math.floor(i / 3) * 90));
+  x.font = '28px "Noto Sans KR",sans-serif'; x.fillText('그대들의 희생을 잊지 않겠습니다', 384, 470);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.52), new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 })); face.position.set(0, 0.8, 0.18); g.add(face);
+  for (const sx of [-1.6, 1.6]) { const fl = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0xf4f0f2 })); fl.position.set(sx, 0.25, 0.45); g.add(fl); }
+  world.colliders.push({ type: 'box', minX: -5.8, maxX: -3.2, minZ: 6.2, maxZ: 6.9 });
+  return memorial = g;
+}
+let president = null;
+async function chapter20() { // 대장 → 원수 (finale)
+  saveCheckpoint('finale');
+  await fade(1, 0.8); setCine(true); resetCast(); freeTroopers();
+  const A = setupArea('base', 'day', true);
+  buildMemorial();
+  if (!president) { president = new Soldier({ name: '대통령', rank: 'gen', skin: 0xe0b394, hair: 0x5a5550, jaw: 0.3, build: 1.02 }); president.setOutfit('suit'); president.setGear(false); president.root.rotation.order = 'YXZ'; scene.add(president.root); }
+  president.root.visible = true;
+  await caption('석 달 후', 2.0);
+  await caption('전쟁이 끝난 기지', 2.4);
+  const M = new THREE.Vector3(-4.5, 0, 6.5);
+  place(president, new THREE.Vector3(-4.5, 0, 4.6), new THREE.Vector3(-4.5, 0, 2.5)); president.setPose('parade');
+  place(minjun, new THREE.Vector3(-4.5, 0, 2.9), president.root.position); minjun.setPose('parade');
+  place(F[2], new THREE.Vector3(-2.6, 0, 2.6), minjun.root.position); F[2].setPose('handsBack'); F[2].root.visible = true;
+  president.lookTarget = headPos(minjun); minjun.lookTarget = headPos(president);
+  // troops in formation
+  freeTroopers();
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const t = trooper('ally'); t.isTrooper = true; t.root.position.set(-7.5 + i * 1.2, 0, 0.4 - r * 1.3); t.root.rotation.y = Math.PI; t.kneel = false; }
+  shot({ from: [1.5, 2.4, -1.5], to: [0.8, 2.2, -1.0], lookFrom: [-4.5, 1.3, 4], dur: 5, fov: 45 });
+  await fade(0, 1.2);
+  await line(president, '김민준 대장.', 0.1);
+  await line(president, '그대는 이등병으로 입대해, 친구들을 잃으면서도 끝까지 이 나라를 지켰습니다.', 0.1);
+  await line(president, '대한민국 헌법과 법률에 따라, 그대를 대한민국 원수로 임명합니다.', 0.2);
+  promote('gen');
+  closeUp(minjun, 1.3); minjun.playGesture('salute', 3);
+  await say('player', '충성! 원수 김민준, 명을 받들겠습니다!', { speaker: minjun, smile: 0.1 });
+  president.playGesture('salute', 1.6);
+  await wait(1.2);
+  bark(null, '충성!!!', 2.4);
+  await line(F[2], '민준아… 아니, 원수님. 다들 보고 있으면 엄청 자랑스러워할 거야.', 0.4);
+  await line(minjun, '…지호야, 그냥 민준이라고 불러. 우리 둘만 남았잖아.', 0.2);
+  // memorial
+  await fade(1, 0.8);
+  president.root.visible = false;
+  place(minjun, new THREE.Vector3(-4.5, 0, 4.6), M); minjun.setPose('parade');
+  place(F[2], new THREE.Vector3(-3.4, 0, 4.4), M); F[2].setPose('parade');
+  minjun.lookTarget = new THREE.Vector3(-4.5, 1.0, 6.5); F[2].lookTarget = minjun.lookTarget;
+  shot({ from: [-6.8, 1.6, 2.2], to: [-6.2, 1.5, 2.8], lookFrom: [-4.4, 1.0, 6.4], dur: 6, fov: 40 });
+  await fade(0, 1.0);
+  audio.taps();
+  await narr('박태훈, 강대한, 오세훈, 강민성, 윤재현, 이도윤, 최서준, 정우진, 한승민.');
+  minjun.playGesture('salute', 4); F[2].playGesture('salute', 4);
+  shot({ from: frontCam(minjun, 1.5, 0.4, 0), to: frontCam(minjun, 1.2, 0.3, 0), lookFrom: headPos(minjun, -0.1), dur: 4, fov: 36 });
+  await say('player', '다들… 고마웠다. 너희 덕분에 여기까지 왔다.', { speaker: minjun, smile: 0.1 });
+  await say('player', '충성.', { speaker: minjun, smile: 0 });
+  await caption('이등병 김민준은 대한민국의 원수가 되었다.', 3.4);
+  await caption('그리고 그는, 그날의 친구들을 결코 잊지 않았다.', 3.4);
+}
+
+// ---- the whole campaign after the opening (each entry: checkpoint keys, rank held at its start, runner, who has fallen before it)
+const CAMPAIGN = [
+  { keys: ['night', 'boar2'], rank: 'pfc', run: f => nightMission(f) },
+  { keys: ['day3', 'exam', 'rush'], rank: 'cpl', run: f => chapter3(f === 'day3' ? null : f) },
+  { keys: ['tkd', 'spar'], rank: 'sgt', run: f => chapter4(f === 'tkd' ? null : f) },
+  { keys: ['ssg'], rank: 'sgt', run: chapter5 },
+  { keys: ['sfc'], rank: 'ssg', run: chapter6 },
+  { keys: ['war1'], rank: 'sfc', run: chapter7, dies: () => [F[7]] },
+  { keys: ['war2'], rank: 'msg', run: chapter8, dies: () => [F[6]] },
+  { keys: ['war3'], rank: 'sgm', run: chapter9, dies: () => [F[5]] },
+  { keys: ['war4'], rank: 'wo', run: chapter10, dies: () => [F[1]] },
+  { keys: ['war5'], rank: 'lt2', run: chapter11, dies: () => [F[0]] },
+  { keys: ['war6'], rank: 'lt1', run: chapter12, dies: () => [F[3]] },
+  { keys: ['war7'], rank: 'cpt', run: chapter13, dies: () => [sergeant] },
+  { keys: ['war8'], rank: 'maj', run: chapter14, dies: () => [F[4]] },
+  { keys: ['war9'], rank: 'ltc', run: chapter15 },
+  { keys: ['war10'], rank: 'col', run: chapter16, dies: () => [general] },
+  { keys: ['war11'], rank: 'bg', run: chapter17 },
+  { keys: ['war12'], rank: 'mg', run: chapter18 },
+  { keys: ['war13'], rank: 'ltg', run: chapter19 },
+  { keys: ['finale'], rank: 'gen4', run: chapter20 },
+];
+async function runCampaign(from = null) {
+  let i = 0;
+  if (from) i = Math.max(0, CAMPAIGN.findIndex(c => c.keys.includes(from)));
+  if (from) {
+    const order = Object.keys(RANKS), upto = order.indexOf(CAMPAIGN[i].rank);
+    for (let k = 1; k <= upto; k++) promote(order[k], true);
+    for (let k = 0; k < i; k++) for (const s of CAMPAIGN[k].dies?.() || []) s.dead = true;
+  }
+  for (; i < CAMPAIGN.length; i++) {
+    const c = CAMPAIGN[i];
+    await c.run(from && c.keys.includes(from) ? from : null);
+    for (const s of c.dies?.() || []) s.dead = true;
+    from = null;
+  }
+  await showEnd(true);
+}
+
 function onRangeComplete() { hint(`명중! 과녁 ${state.targets.length}개 모두 쓰러뜨렸다.`, 3); setObjective(null); if (state.onRange) state.onRange(); }
 function until(fn) { return new Promise(res => { const ch = () => fn() ? res() : requestAnimationFrame(ch); ch(); }); }
 
@@ -1803,7 +2765,7 @@ function frame() {
   sergeant.update(dt); if (minjun.root.visible) minjun.update(dt);
   for (const n of friends) if (n.root.visible) { updateWalk(n, dt); n.update(dt); }
   if (general.root.visible) { updateWalk(general, dt); general.update(dt); }
-  updateSquad(dt); updateDebris(dt); updateSpar(dt);
+  updateSquad(dt); updateDebris(dt); updateSpar(dt); updateWar(dt); updateTimedRange(dt);
   updateAnims(dt);
   for (const b of boars) b.update(dt, BOAR_BOUNDS);
   updateDialog(dt);
@@ -1850,4 +2812,4 @@ function start(from = null) {
 $('fade').style.opacity = 0;
 
 // debug / testing hooks
-window.__game = { boars, spar, kick, friends, general, pu, sq, examStage, get exam() { return world.exam; }, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };
+window.__game = { war, battle, trooper, shellAt, explode, runCampaign, get timed() { return state.timed; }, warKillAll: () => { for (const e of war.enemies) if (e.alive) { e.die(); } war.toSpawn = 0; if (war.cfg) { war.wave = war.cfg.waves ? war.cfg.waves.length - 1 : 0; war.timeLeft = Math.min(war.timeLeft, 0.1); war.bossSpawned = true; } }, boars, spar, kick, friends, general, pu, sq, examStage, get exam() { return world.exam; }, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };

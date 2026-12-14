@@ -4,6 +4,7 @@ import {
   groundTexture, concreteTexture, sandbagTexture, grassBladeTexture, flagTexture, textLabel,
   targetTexture, grimeTexture, rng, envTexture, camoTexture,
 } from './textures.js';
+import { buildTreeKit } from './trees.js';
 
 export const LAYOUT = {
   spawn: new THREE.Vector3(0, 0, 9),
@@ -133,32 +134,74 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   range.rotation.x = -Math.PI / 2; range.position.set(0, 0.006, -24); scene.add(range);
 
   // ---- Distant mountains ----
-  const mtMat = new THREE.MeshStandardMaterial({ color: 0x3e5537, roughness: 1 });
+  const mtMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 });
+  const mountains = []; world.mountains = mountains;
+  // layered ridged noise: ridgelines, gullies and small bumps
   const mtNoise = (x, z) => Math.sin(x * 0.031) * Math.cos(z * 0.027) + 0.5 * Math.sin(x * 0.083 + z * 0.06) + 0.25 * Math.sin(z * 0.17 - x * 0.12);
+  const ridge = (x, z) => 1 - Math.abs(Math.sin(x * 0.045 + Math.sin(z * 0.03) * 2) * Math.cos(z * 0.05 - x * 0.02));
+  const fine = (x, z) => Math.sin(x * 0.41 + z * 0.13) * Math.sin(z * 0.37 - x * 0.21) + 0.5 * Math.sin(x * 0.9 + z * 0.7);
+  const forestC = [new THREE.Color(0x2c4426), new THREE.Color(0x35502d), new THREE.Color(0x3f5a33), new THREE.Color(0x2a3d24)];
+  const autumnC = new THREE.Color(0x6a6433), rockC = new THREE.Color(0x77736a), rockD = new THREE.Color(0x56534c), meadow = new THREE.Color(0x5d6e3c);
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * Math.PI * 2 + R() * 0.2;
     const dist = 240 + R() * 150;
     const h = 55 + R() * 85, rad = 110 + R() * 90;
-    const g = new THREE.SphereGeometry(rad, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2);
-    const pos = g.attributes.position;
+    const g = new THREE.SphereGeometry(rad, lite ? 72 : 110, lite ? 22 : 34, 0, Math.PI * 2, 0, Math.PI / 2);
+    const pos = g.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
+    const ks = new Float32Array(pos.count);
     for (let j = 0; j < pos.count; j++) {
       const x = pos.getX(j), y = pos.getY(j), z = pos.getZ(j);
       const k = y / rad; // 0 base -> 1 top
-      const n = mtNoise(x + i * 50, z + i * 30);
-      pos.setY(j, (Math.pow(k, 1.6) * h) * (1 + 0.18 * n) + (k > 0.02 ? n * 4 : 0));
+      const wx = x + i * 50, wz = z + i * 30;
+      const n = mtNoise(wx, wz), r = ridge(wx, wz), f = fine(wx, wz);
+      const hh = (Math.pow(k, 1.6) * h) * (1 + 0.18 * n + 0.22 * (r - 0.5) * k) + (k > 0.02 ? n * 4 + f * 1.6 * k : 0);
+      pos.setY(j, hh);
       pos.setX(j, x * (1 + 0.08 * n)); pos.setZ(j, z * (1 + 0.08 * n));
+      ks[j] = hh / h;
     }
     g.computeVertexNormals();
+    const nor = g.attributes.normal;
+    for (let j = 0; j < pos.count; j++) {
+      const x = pos.getX(j) + i * 50, z = pos.getZ(j) + i * 30, k = ks[j], steep = 1 - nor.getY(j);
+      const f = THREE.MathUtils.clamp(fine(x * 1.7, z * 1.7) * 0.34 + 0.5, 0, 0.999);
+      c.copy(forestC[(Math.floor(f * 4) + i) % 4]);
+      c.lerp(autumnC, Math.max(0, Math.sin(x * 0.05) * Math.cos(z * 0.04)) * 0.35);       // patches of autumn colour
+      if (k < 0.12) c.lerp(meadow, (0.12 - k) * 4);                                         // grassy foothills
+      const rock = THREE.MathUtils.smoothstep(steep * 0.8 + k * 0.45 + (f - 0.5) * 0.3, 0.72, 0.98) * 0.85; // cliffs and summits
+      c.lerp(f > 0.5 ? rockC : rockD, rock);
+      col[j * 3] = c.r; col[j * 3 + 1] = c.g; col[j * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const mt = m(g, mtMat, false, false);
     mt.position.set(Math.cos(a) * dist, -4, Math.sin(a) * dist);
-    scene.add(mt);
+    scene.add(mt); mountains.push({ mesh: mt, rad });
   }
 
-  // ---- Trees (instanced pines) ----
-  const trunkG = new THREE.CylinderGeometry(0.12, 0.2, 3, 8); trunkG.translate(0, 1.5, 0);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3626, roughness: 1 });
-  const needleMat = new THREE.MeshStandardMaterial({ color: 0x2f4a2a, roughness: 0.95 });
-  const coneGs = [0, 1, 2].map(k => { const g = new THREE.ConeGeometry(2.0 - k * 0.5, 2.8, 9, 2); g.translate(0, 2.6 + k * 1.5, 0); return g; });
+  // ---- Trees: pines, broadleaf, birch and bushes (instanced, per-instance colour) ----
+  const dummy = new THREE.Object3D();
+  const TREES = buildTreeKit(lite);
+  // plant a mixed forest: spots = [[x, z, scale, rot]], species chosen by a separate seed so the rest of the world stays put
+  world.plantForest = (parent, spots, seed = 3, mix = [0.4, 0.3, 0.15, 0.15]) => {
+    const rr = rng(seed), lists = {};
+    for (const sp of spots) {
+      const u = rr(); const kind = u < mix[0] ? 'pine' : u < mix[0] + mix[1] ? 'oak' : u < mix[0] + mix[1] + mix[2] ? 'birch' : 'bush';
+      const vi = Math.floor(rr() * TREES[kind].length), key = kind + vi;
+      (lists[key] ||= { kit: TREES[kind][vi], kind, list: [] }).list.push([...sp, rr()]);
+    }
+    const c = new THREE.Color();
+    for (const key in lists) {
+      const { kit, kind, list: L } = lists[key];
+      const leaves = new THREE.InstancedMesh(kit.leaves, kit.leaf, L.length); leaves.castShadow = true; leaves.receiveShadow = true;
+      const trunks = kit.trunk ? new THREE.InstancedMesh(kit.trunk, kit.bark, L.length) : null; if (trunks) { trunks.castShadow = true; trunks.receiveShadow = true; }
+      L.forEach(([x, z, sc, r, v], i) => {
+        const s2 = kind === 'bush' ? sc * 1.1 : kind === 'oak' ? sc * 1.05 : sc;
+        dummy.position.set(x, 0, z); dummy.scale.set(s2, s2 * (0.9 + v * 0.25), s2); dummy.rotation.set(0, r, 0); dummy.updateMatrix();
+        leaves.setMatrixAt(i, dummy.matrix); c.set(kit.colors[Math.floor(v * kit.colors.length)]).multiplyScalar(0.88 + v * 0.18); leaves.setColorAt(i, c);
+        if (trunks) { trunks.setMatrixAt(i, dummy.matrix); c.setScalar(0.85 + v * 0.3); trunks.setColorAt(i, c); }
+      });
+      parent.add(leaves); if (trunks) parent.add(trunks);
+    }
+  };
   const treeSpots = [];
   for (let i = 0; i < 140; i++) {
     let x, z;
@@ -168,15 +211,16 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
     else { x = -60 + R() * 120; z = -48 - R() * 40; }
     treeSpots.push([x, z, 0.8 + R() * 0.7, R() * Math.PI]);
   }
-  const trunks = new THREE.InstancedMesh(trunkG, trunkMat, treeSpots.length);
-  const cones = coneGs.map(g => new THREE.InstancedMesh(g, needleMat, treeSpots.length));
-  const dummy = new THREE.Object3D();
-  treeSpots.forEach(([x, z, s, r], i) => {
-    dummy.position.set(x, 0, z); dummy.scale.set(s, s * (0.9 + (i % 5) * 0.08), s); dummy.rotation.y = r; dummy.updateMatrix();
-    trunks.setMatrixAt(i, dummy.matrix); cones.forEach(c => c.setMatrixAt(i, dummy.matrix));
-  });
-  trunks.castShadow = true; cones.forEach(c => { c.castShadow = true; c.receiveShadow = true; scene.add(c); });
-  scene.add(trunks);
+  // extra undergrowth and a second, denser belt of trees further out
+  { const r2 = rng(808);
+    for (let i = 0; i < (lite ? 90 : 200); i++) {
+      const a = r2() * Math.PI * 2, d = 70 + r2() * 90; const x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (z < -100 && Math.abs(x) < 70) continue; // keep the eastern front's field clear
+      treeSpots.push([x, z, 0.8 + r2() * 0.8, r2() * Math.PI]);
+    }
+    for (let i = 0; i < (lite ? 40 : 80); i++) { const side = r2() < 0.5 ? -1 : 1; treeSpots.push([side * (27 + r2() * 12), -50 + r2() * 95, 0.6 + r2() * 0.6, r2() * 6]); }
+  }
+  world.plantForest(scene, treeSpots, 3);
 
   // ---- Grass tufts (instanced crossed quads) ----
   const gTex = grassBladeTexture();
@@ -360,13 +404,14 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   moon.position.set(-160, 170, 260); moon.lookAt(0, 0, 0); moon.visible = false; scene.add(moon);
   const day = { bg: scene.background, fogC: scene.fog.color.clone(), fogN: scene.fog.near, fogF: scene.fog.far,
     sunC: sun.color.clone(), sunI: sun.intensity, sunP: sun.position.clone(), hemiI: hemi.intensity, hemiC: hemi.color.clone(), hemiG: hemi.groundColor.clone(), env: scene.environmentIntensity };
+  world.focus = new THREE.Vector3();
   world.setNight = (on) => {
-    sky.visible = !on; clouds.visible = !on; moon.visible = on;
+    world.night = on; sky.visible = !on; clouds.visible = !on; moon.visible = on;
     scene.background = on ? new THREE.Color(0x060a14) : day.bg;
     scene.fog.color.copy(on ? new THREE.Color(0x070b13) : day.fogC);
     scene.fog.near = on ? 6 : day.fogN; scene.fog.far = on ? 75 : day.fogF;
     sun.color.copy(on ? new THREE.Color(0x8ea6ff) : day.sunC); sun.intensity = on ? 0.45 : day.sunI;
-    sun.position.copy(on ? new THREE.Vector3(-30, 50, 40) : day.sunP);
+    sun.position.copy(on ? new THREE.Vector3(-30, 50, 40) : day.sunP).add(world.focus);
     hemi.intensity = on ? 0.14 : day.hemiI; hemi.color.copy(on ? new THREE.Color(0x5868a0) : day.hemiC); hemi.groundColor.copy(on ? new THREE.Color(0x0c0c10) : day.hemiG);
     scene.environmentIntensity = on ? 0.06 : day.env;
     lampLights.forEach(l => { l.intensity = on ? 14 : 0; });
@@ -374,6 +419,160 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
     glass.emissiveIntensity = on ? 0.9 : 0;
   };
 
+
+  // ---- War: shadow focus, moods, battlefields (chapters 5+) ----
+  // move the shadow camera (and sun) so shadows follow the battle area
+  world.setFocus = (x, z) => {
+    const off = new THREE.Vector3(x, 0, z).sub(world.focus);
+    world.focus.set(x, 0, z);
+    sun.position.add(off); sun.target.position.add(off);
+    // hills that would stand right on top of a far battlefield are hidden while we are there
+    const far = Math.hypot(x, z) > 60;
+    for (const mt of world.mountains) mt.mesh.visible = !far || Math.hypot(mt.mesh.position.x - x, mt.mesh.position.z - z) > mt.rad * 0.95 + 70;
+  };
+  // 'day' | 'dusk' | 'smoke' | 'night'
+  world.setMood = (mood) => {
+    world.setNight(mood === 'night');
+    world.mood = mood;
+    if (mood === 'night') { sky.material.color.set(0xffffff); return; }
+    const M = {
+      day: { sky: 0xffffff, fog: day.fogC, fn: day.fogN, ff: day.fogF, sun: day.sunC, si: day.sunI, hemi: day.hemiI },
+      dusk: { sky: 0xffb48a, fog: new THREE.Color(0xc69a7a), fn: 40, ff: 260, sun: new THREE.Color(0xff9a5c), si: 2.2, hemi: 0.4 },
+      smoke: { sky: 0x9a958c, fog: new THREE.Color(0x8d877c), fn: 18, ff: 150, sun: new THREE.Color(0xffcf9a), si: 1.6, hemi: 0.5 },
+    }[mood] || null;
+    if (!M) return;
+    sky.material.color.set(M.sky); clouds.visible = mood === 'day';
+    scene.fog.color.copy(M.fog); scene.fog.near = M.fn; scene.fog.far = M.ff;
+    sun.color.copy(M.sun); sun.intensity = M.si; hemi.intensity = M.hemi;
+  };
+  // shared war props
+  const smokeTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const r = rng(5);
+    for (let i = 0; i < 14; i++) { const x = 34 + r() * 60, y = 34 + r() * 60, rad = 18 + r() * 30; const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, 'rgba(70,66,62,0.5)'); gr.addColorStop(1, 'rgba(70,66,62,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const fireTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 40, 0, 32, 36, 30); gr.addColorStop(0, 'rgba(255,240,170,1)'); gr.addColorStop(0.35, 'rgba(255,150,40,0.85)'); gr.addColorStop(1, 'rgba(200,40,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const craterTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(20,16,12,0.95)'); gr.addColorStop(0.45, 'rgba(45,36,26,0.8)'); gr.addColorStop(0.7, 'rgba(90,75,55,0.5)'); gr.addColorStop(1, 'rgba(90,75,55,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  world.smokeTex = smokeTex; world.fireTex = fireTex;
+  const craterMat = new THREE.MeshBasicMaterial({ map: craterTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  world.addCrater = (parent, x, z, r = 1.4) => { const c = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), craterMat); c.rotation.x = -Math.PI / 2; c.rotation.z = Math.random() * 6; c.position.set(x, 0.015, z); c.raycast = () => {}; parent.add(c); return c; };
+  // rising smoke column + flickering fire (light only where asked: lights are costly)
+  const fxList = [];
+  world.addFire = (parent, x, z, size = 1, light = false) => {
+    const grp = new THREE.Group(); grp.position.set(x, 0, z); parent.add(grp);
+    const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    fl.scale.set(1.4 * size, 1.8 * size, 1); fl.position.y = 0.7 * size; fl.raycast = () => {}; grp.add(fl);
+    const puffs = [];
+    for (let i = 0; i < 7; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, depthWrite: false, transparent: true, opacity: 0.8 })); sp.raycast = () => {}; grp.add(sp); puffs.push({ sp, t: i / 7 }); }
+    let L = null; if (light) { L = new THREE.PointLight(0xff8a3a, 6, 14, 1.6); L.position.y = 1.2; grp.add(L); }
+    fxList.push({ grp, fl, puffs, size, L });
+    return grp;
+  };
+  world.update.push((t, dt) => {
+    for (const f of fxList) {
+      if (!f.grp.visible || !f.grp.parent?.visible) continue;
+      f.fl.scale.y = (1.6 + Math.sin(t * 13 + f.size * 7) * 0.25 + Math.sin(t * 7.3) * 0.15) * f.size;
+      f.fl.material.opacity = 0.8 + Math.sin(t * 17) * 0.2;
+      if (f.L) f.L.intensity = (5 + Math.sin(t * 11) * 1.5 + Math.sin(t * 23) * 0.8) * (world.night ? 2 : 1);
+      for (const p of f.puffs) {
+        p.t = (p.t + dt * 0.09) % 1;
+        const u = p.t, s = (1.2 + u * 6) * f.size;
+        p.sp.position.set(Math.sin(u * 5 + f.size) * u * 1.5, (1.4 + u * 14) * f.size, Math.cos(u * 3) * u);
+        p.sp.scale.set(s, s, 1); p.sp.material.opacity = 0.75 * Math.sin(Math.PI * Math.min(1, u * 1.3)); p.sp.material.rotation = u * 2;
+      }
+    }
+  });
+  const sandbagRow = (parent, x0, x1, z, rows = 3, list = null) => {
+    const bagsL = [];
+    for (let row = 0; row < rows; row++) for (let x = x0 + (row % 2) * 0.31; x <= x1; x += 0.62) bagsL.push([x, 0.1 + row * 0.18, z + (Math.random() - 0.5) * 0.05, (Math.random() - 0.5) * 0.14]);
+    const im = new THREE.InstancedMesh(bagG, sbMat, bagsL.length);
+    bagsL.forEach(([x, y, zz, r], i) => { dummy.position.set(x, y, zz); dummy.rotation.set(0, r, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); });
+    im.castShadow = true; im.receiveShadow = true; parent.add(im);
+    const box = { type: 'box', minX: x0 - 0.35, maxX: x1 + 0.35, minZ: z - 0.4, maxZ: z + 0.4, war: true, cover: true };
+    world.colliders.push(box); if (list) list.push(box);
+    return box;
+  };
+  // the base under attack: smoke, fires and craters around the camp (cover = the range's sandbag line)
+  world.buildBaseWar = () => {
+    if (world.baseWar) return world.baseWar;
+    const g = new THREE.Group(); scene.add(g);
+    const cover = [{ type: 'box', minX: -9.5, maxX: 9.5, minZ: -9.9, maxZ: -9.1 }];
+    sandbagRow(g, -18, -12, -9.5, 3, cover); sandbagRow(g, 12, 18, -9.5, 3, cover);
+    for (const [x, z, r] of [[-6, -15, 1.6], [7, -19, 1.8], [-12, -24, 1.5], [3, -28, 2], [14, -13, 1.3], [-16, -6, 1.2], [10, 2, 1.4], [-3, 6, 1.1]]) world.addCrater(g, x, z, r);
+    world.addFire(g, -4, 13.5, 1.6, true); world.addFire(g, 9, 14, 1.2); world.addFire(g, -15, -20, 1.1); world.addFire(g, 16, -26, 1.3);
+    world.baseWar = { group: g, cover };
+    return world.baseWar;
+  };
+  // the front line: a scorched field far from the base with our trench, ruins, wire and wrecks
+  world.buildFront = () => {
+    if (world.front) return world.front;
+    const FC = new THREE.Vector3(0, 0, -170);
+    const g = new THREE.Group(); g.position.copy(FC); scene.add(g);
+    const dirtTex = concreteTexture(61, 256, [96, 84, 66]); dirtTex.repeat.set(10, 10);
+    const dirt = m(new THREE.PlaneGeometry(90, 90), new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 1 }), false, true);
+    dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.008; g.add(dirt);
+    const cover = [];
+    const wc = (b) => { b.minX += FC.x; b.maxX += FC.x; b.minZ += FC.z; b.maxZ += FC.z; return b; };
+    // our trench line (with two gaps) and mid-field cover
+    for (const [x0, x1, z] of [[-18, -6, 6], [-4, 4, 6], [6, 18, 6], [-12, -8, -5], [3, 8, -8], [12, 16, -3]]) wc(sandbagRow(g, x0, x1, z, 3, cover));
+    // ruins: broken concrete walls (enemy cover)
+    const conc = concreteMat();
+    const R2 = rng(404);
+    const walls = [[-14, -24, 5, 0.1], [-9, -30, 3.5, 0.6], [-1, -22, 4, -0.2], [6, -28, 5, 0.3], [13, -21, 3.2, -0.5], [17, -33, 4.5, 0.1], [-18, -36, 4, 0.2], [2, -38, 6, 0]];
+    for (const [x, z, w, rot] of walls) {
+      const pieces = 3 + Math.floor(R2() * 3);
+      for (let i = 0; i < pieces; i++) {
+        const pw = w / pieces, h = 0.8 + R2() * 2.2;
+        const b = m(new THREE.BoxGeometry(pw * 0.96, h, 0.35), conc);
+        b.position.set(x + (i - (pieces - 1) / 2) * pw * Math.cos(rot), h / 2, z - (i - (pieces - 1) / 2) * pw * Math.sin(rot)); b.rotation.y = rot; b.rotation.z = (R2() - 0.5) * 0.06; g.add(b);
+      }
+      world.colliders.push(wc({ type: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - 0.4, maxZ: z + 0.4, war: true }));
+    }
+    // ruined house shell
+    for (const [x, z, w, d, rot] of [[-10, -42, 8, 0.4, 0], [-14, -45, 0.4, 6, 0], [-6, -45, 0.4, 6, 0]]) { const b = m(new THREE.BoxGeometry(w, 3.6, d), conc); b.position.set(x, 1.8, z); g.add(b); }
+    // burned-out truck
+    const burnt = new THREE.MeshStandardMaterial({ color: 0x1d1a17, roughness: 0.9, metalness: 0.3 });
+    const truck = new THREE.Group(); truck.position.set(10, 0, -14); truck.rotation.y = 0.7; g.add(truck);
+    for (const [w, h, d, x, y, z] of [[2.2, 1.4, 4.6, 0, 1.0, 0], [2.0, 1.1, 1.6, 0, 1.0, 3.0], [0.4, 0.8, 0.8, -1.1, 0.4, 2.6], [0.4, 0.8, 0.8, 1.1, 0.4, 2.6], [0.4, 0.8, 0.8, -1.1, 0.4, -1.4], [0.4, 0.8, 0.8, 1.1, 0.4, -1.4]]) { const b = m(new THREE.BoxGeometry(w, h, d), burnt); b.position.set(x, y, z); truck.add(b); }
+    world.colliders.push(wc({ type: 'box', minX: 8.2, maxX: 11.8, minZ: -16.5, maxZ: -11.5, war: true }));
+    world.addFire(g, 10, -14, 1.3, true);
+    // czech hedgehogs + barbed wire
+    const steel = new THREE.MeshStandardMaterial({ color: 0x3a3a38, metalness: 0.6, roughness: 0.6 });
+    for (let i = 0; i < 9; i++) {
+      const hh = new THREE.Group(); hh.position.set(-17 + i * 4.2 + (R2() - 0.5), 0.55, -12 + (R2() - 0.5) * 3); hh.rotation.y = R2() * 3; g.add(hh);
+      for (const [a, b] of [[0.7, 0], [-0.7, 0], [0, 1.57]]) { const beam = m(new THREE.BoxGeometry(0.12, 1.5, 0.12), steel); beam.rotation.set(a, b, a ? 0 : 0.75); hh.add(beam); }
+    }
+    const wireMat = new THREE.MeshStandardMaterial({ color: 0x55534c, metalness: 0.7, roughness: 0.5 });
+    for (let x = -20; x < 20; x += 1.2) { if (Math.abs(x + 5) < 1.5 || Math.abs(x - 5) < 1.5) continue; const coil = m(new THREE.TorusGeometry(0.4, 0.012, 4, 14), wireMat, false); coil.position.set(x, 0.42, 1.5); coil.rotation.y = Math.PI / 2 + (R2() - 0.5) * 0.4; g.add(coil); }
+    // dead trees
+    const bark = new THREE.MeshStandardMaterial({ color: 0x2a221b, roughness: 1 });
+    for (let i = 0; i < 12; i++) {
+      const tr = new THREE.Group(); const a = R2() * Math.PI * 2, d = 28 + R2() * 14; tr.position.set(Math.cos(a) * d, 0, Math.sin(a) * d * 0.8 - 10); g.add(tr);
+      const h = 3 + R2() * 3; const tk = m(new THREE.CylinderGeometry(0.08, 0.18, h, 6), bark); tk.position.y = h / 2; tk.rotation.z = (R2() - 0.5) * 0.2; tr.add(tk);
+      for (let k = 0; k < 3; k++) { const br = m(new THREE.CylinderGeometry(0.03, 0.06, 1.2, 5), bark); br.position.set(0, h * (0.5 + R2() * 0.4), 0); br.rotation.set(0, R2() * 6, 0.8 + R2() * 0.5); br.translateY(0.5); tr.add(br); }
+    }
+    for (let i = 0; i < 22; i++) world.addCrater(g, (R2() - 0.5) * 40, -6 - R2() * 34, 0.8 + R2() * 1.4);
+    // living woods around the battlefield (behind the enemy line and on the flanks)
+    const woods = [];
+    for (let i = 0; i < 130; i++) { const x = (R2() - 0.5) * 150, z = -50 - R2() * 60; woods.push([x, z, 0.8 + R2() * 0.8, R2() * 6]); }
+    for (let i = 0; i < 70; i++) { const side = R2() < 0.5 ? -1 : 1; woods.push([side * (33 + R2() * 30), 25 - R2() * 75, 0.8 + R2() * 0.7, R2() * 6]); }
+    world.plantForest(g, woods, 17, [0.5, 0.25, 0.1, 0.15]);
+    world.addFire(g, -16, -30, 1.5); world.addFire(g, 6, -40, 2.0); world.addFire(g, -3, -26, 0.9, false); world.addFire(g, 19, -8, 1.0);
+    // field-HQ tent behind our line
+    const tentMat = new THREE.MeshStandardMaterial({ color: 0x4d5639, roughness: 0.95, side: THREE.DoubleSide });
+    const tent = m(new THREE.CylinderGeometry(2.2, 2.2, 5, 3, 1, true, 0, Math.PI * 2), tentMat); tent.rotation.set(0, 0, Math.PI / 2); tent.rotation.order = 'ZYX'; tent.position.set(-12, 1.1, 13); tent.scale.set(1, 1, 0.8); g.add(tent);
+    world.colliders.push(wc({ type: 'box', minX: -14.6, maxX: -9.4, minZ: 11, maxZ: 15, war: true }));
+    world.front = { group: g, center: FC, cover, bounds: { minX: FC.x - 21, maxX: FC.x + 21, minZ: FC.z + 2.5, maxZ: FC.z + 16 } };
+    return world.front;
+  };
 
   // ---- Promotion exam course (built on demand for chapter 3) ----
   world.buildExam = () => {

@@ -52,11 +52,39 @@ Taekwondo sparring (chapter 4): **left click** 앞차기 (front kick), **right c
 16. Cutscene: "어이, 거기! 진급시켜라!" / "넵!!" → promoted to 병장 (sergeant). "하... 힘들다." "하지만 병장이 되었다." Your friends are promoted to 상병 too ("내 친구들도 승급했다.")
 17. Next day: "오늘은 업무날이다. 나는 태권도를 한다. 오늘은 겨루기 시간이다." Everyone changes into doboks at the outdoor mat and warms up.
 18. Sparring: three bouts in a row (이도윤 → 정우진 → 부대 에이스 한승민), each opponent faster, harder-hitting and better at blocking. Mix 앞차기, 돌려차기 and 뒤후려차기: repeating the same kick gets blocked, switching kicks adds a combo bonus, and you should step back when the opponent lifts a leg. Lose and the bout restarts.
-19. Ending: "그만! 3연승, 김민준!" → "어이, 훈련해야겠다 친구!" → TO BE CONTINUED
+19. Ending: "그만! 3연승, 김민준!" → "어이, 훈련해야겠다 친구!"
 
-Progress is saved at each gameplay checkpoint (walk to the sergeant, firing range, night, boar herd, exam morning, push-ups, boar rush, taekwondo, sparring) in the browser; the title screen then shows a **이어하기 (Continue)** button.
+### Part 2 — 하사 → 원수 (the war)
 
-Debug: add `?night` to the URL to jump straight to the night mission, `?day3` to jump to the promotion exam, or `?tkd` to jump to the taekwondo sparring day.
+Ranks: 이등병 → 일등병 → 상병 → 병장 → 하사 → 중사 → 상사 → 원사 → 준위 → 소위 → 중위 → 대위 → 소령 → 중령 → 대령 → 준장 → 소장 → 중장 → 대장 → 원수. Each rank has its own insignia (chevrons, diamonds, 무궁화, stars) on the chest, cap and HUD. Difficulty rises chapter by chapter: more enemies, better aim, harder hits, heavier shelling, elite soldiers.
+
+20. **하사** — NCO selection: pop-up targets drop again after a few seconds; hit 15 in 45 seconds (retry on failure).
+21. **중사** — night exercise against the red-helmet-band opposing force (training rounds). Breaking news hints at rising tension with Japan.
+22. **상사** — 4 a.m. sirens: Japan declares war and the base is attacked. Defend the range's sandbag line in waves alongside many soldiers. 오세훈 falls.
+23. **원사** — night attack on the base, with artillery. 강민성 falls.
+24. **준위** — the eastern front at dusk (ruins, trenches, wire, burning wrecks). 윤재현 falls.
+25. **소위** — hold 75 seconds in the smoke until reinforcements arrive; battlefield commission. 이도윤 falls.
+26. **중위** — night assault with elite troops. 최서준 falls.
+27. **대위** — the enemy main force at the supply route. 정우진 falls.
+28. **소령** — a shell lands on Minjun and 상사 박태훈 pushes him clear and dies.
+29. **중령** — the battle line in the smoke. 한승민 falls.
+30. **대령** — the counter-attack. 박지호 is badly wounded and evacuated, and survives.
+31. **준장** — the HQ is bombarded and 원수 강대한 falls ("이 나라를 부탁한다"). Minjun takes command.
+32. **소장** — the great night offensive.
+33. **중장** — kill the enemy commander (boss health bar).
+34. **대장** — last stand for 100 seconds until the ceasefire: "전쟁이 끝났다."
+35. **원수** — epilogue at the base: appointed 원수, salutes the memorial to the fallen with 박지호 → THE END
+
+War combat:
+- Stay close behind sandbags and most enemy bullets are blocked.
+- Health regenerates after a few seconds without being hit.
+- A **red ring** on the ground means a shell is about to land, so run.
+- Headshots kill instantly.
+- If you go down, the current wave restarts.
+
+Progress is saved at each gameplay checkpoint (walk to the sergeant, firing range, night, boar herd, exam morning, push-ups, boar rush, taekwondo, sparring, and every chapter from 하사 to 원수) in the browser; the title screen then shows a **이어하기 (Continue)** button.
+
+Debug: add `?night` to the URL to jump straight to the night mission, `?day3` to jump to the promotion exam, `?tkd` to jump to the taekwondo sparring day, or `?ch=KEY` for any later chapter (`ssg`, `sfc`, `war1` … `war13`, `finale`).
 
 ## Structure
 

@@ -130,7 +130,7 @@ function buildCap(rank) {
   const brimG = new THREE.CylinderGeometry(0.1, 0.1, 0.005, 36, 1, false, -Math.PI * 0.36, Math.PI * 0.72);
   const brim = mesh(brimG, mat); brim.position.set(0, -0.033, 0.048); brim.scale.set(0.95, 1, 0.82); brim.rotation.x = 0.16; cap.add(brim);
   const ins = mesh(new THREE.PlaneGeometry(0.026, 0.026), new THREE.MeshStandardMaterial({ map: rankPatch(rank), roughness: 0.8 }), false);
-  ins.position.set(0, 0.002, 0.1065); cap.add(ins);
+  ins.position.set(0, 0.002, 0.1065); cap.add(ins); cap.userData.ins = ins.material;
   return cap;
 }
 
@@ -289,7 +289,7 @@ export class Soldier {
   }
 
   setPose(name) { this.pose = name; }
-  setRank(rank) { this.p.rank = rank; this.rankMat.map = rankPatch(rank); this.rankMat.needsUpdate = true; }
+  setRank(rank) { this.p.rank = rank; const t = rankPatch(rank); this.rankMat.map = t; this.rankMat.needsUpdate = true; const im = this.cap.userData.ins; if (im) { im.map = t; im.needsUpdate = true; } }
   // rifle shouldered in both hands: bladed stance (torso turned), arms solved with IK onto grip & handguard
   holdRifleHands(rifle) {
     const th = 0.75, sc = 0.8;
@@ -328,12 +328,12 @@ export class Soldier {
   // show/hide cap and slung rifle (off while in bed)
   // 'army' (camouflage) or 'dobok' (white taekwondo uniform, black belt, bare feet)
   setOutfit(kind) {
-    const M = this.mats, d = kind === 'dobok';
+    const M = this.mats, d = kind === 'dobok', suit = kind === 'suit', plain = d || suit;
     if (!M.camoMap) { M.camoMap = M.camo.map; M.camoBump = M.camo.bumpMap; }
-    M.camo.map = d ? null : M.camoMap; M.camo.bumpMap = d ? null : M.camoBump; M.camo.color.set(d ? 0xf3f2ec : 0xffffff); M.camo.needsUpdate = true;
+    M.camo.map = plain ? null : M.camoMap; M.camo.bumpMap = plain ? null : M.camoBump; M.camo.color.set(d ? 0xf3f2ec : suit ? 0x1e2533 : 0xffffff); M.camo.needsUpdate = true;
     M.boots.color.set(d ? this.p.skin : 0x141210); M.boots.roughness = d ? 0.6 : 0.38;
-    M.belt.color.set(d ? 0x111111 : 0x2f3324);
-    this.tapes.forEach(t => { t.visible = !d; });
+    M.belt.color.set(d ? 0x111111 : suit ? 0x1a1d24 : 0x2f3324);
+    this.tapes.forEach(t => { t.visible = !plain; });
     this.outfit = kind;
   }
   setGear(on) { this.cap.visible = on; (this.slung || []).forEach(o => { o.visible = on; }); }

@@ -125,6 +125,50 @@ export class Audio {
       o.connect(bp).connect(g).connect(this.master); o.start(t); o.stop(t + d + 0.02); lfo.start(t); lfo.stop(t + d + 0.02);
     }
   }
+  // artillery / grenade blast: deep boom + crackle, muffled with distance
+  explosion(vol = 1) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const out = c.createGain(); out.gain.value = Math.min(1.4, vol * 1.3);
+    const lpo = c.createBiquadFilter(); lpo.type = 'lowpass'; lpo.frequency.value = 400 + vol * 3600; out.connect(lpo).connect(this.master);
+    const n = this._src(2.0);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(2600, t); lp.frequency.exponentialRampToValueAtTime(90, t + 1.6);
+    const g = c.createGain(); g.gain.setValueAtTime(2.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.9);
+    n.connect(lp).connect(g).connect(out);
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(28, t + 0.7);
+    const og = c.createGain(); og.gain.setValueAtTime(1.6, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    o.connect(og).connect(out); o.start(t); o.stop(t + 1);
+    for (let i = 0; i < 6; i++) setTimeout(() => this._tick(800 + Math.random() * 2500, 0.05, 0.25 * vol), 120 + Math.random() * 700);
+  }
+  // falling shell whistle (descending tone) — warns before the blast
+  incoming(dur = 1.3) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(1900, t); o.frequency.exponentialRampToValueAtTime(520, t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.13, t + 0.3); g.gain.linearRampToValueAtTime(0.2, t + dur - 0.05); g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+  }
+  // air-raid siren: slow rising / falling wail
+  siren(dur = 6) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(); o.type = 'sawtooth';
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 1.2); g.gain.setValueAtTime(0.12, t + dur - 1.2); g.gain.linearRampToValueAtTime(0, t + dur);
+    o.frequency.setValueAtTime(240, t);
+    for (let k = 0; k < dur / 3; k++) { o.frequency.linearRampToValueAtTime(820, t + k * 3 + 1.6); o.frequency.linearRampToValueAtTime(380, t + k * 3 + 3); }
+    o.connect(lp).connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  }
+  // somber bugle-ish tune for the fallen
+  taps() {
+    if (!this.ctx) return;
+    const c = this.ctx; let t = c.currentTime + 0.1;
+    for (const [f, d] of [[392, .5], [392, .25], [523.25, 1.2], [392, .5], [523.25, .25], [659.25, 1.2], [392, .5], [523.25, .25], [659.25, .6], [392, .6], [523.25, .6], [659.25, 1.8]]) {
+      const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
+      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.05); g.gain.setValueAtTime(0.16, t + d * 0.8); g.gain.linearRampToValueAtTime(0, t + d);
+      o.connect(g).connect(this.master); o.start(t); o.stop(t + d + 0.02); t += d + 0.04;
+    }
+  }
   // kick whoosh: band-passed noise sweep
   swoosh() {
     if (!this.ctx) return;

@@ -10,6 +10,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; colo
   background: linear-gradient(90deg, rgba(20,26,16,.75), rgba(20,26,16,0)); padding: 10px 40px 10px 12px; border-left: 3px solid #b9c78a; }
 #rank .badge { width: 34px; height: 34px; background: #4b5638; border: 2px solid #2c3322; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; }
 #rank .badge i { width: 22px; height: 5px; background: #111; display: block; }
+#rank .badge img { width: 100%; height: 100%; display: block; image-rendering: auto; }
 #rank b { font-size: 18px; letter-spacing: .05em; color: #e4ecc5; margin-right: 4px; }
 #rank div { font-size: 16px; }
 #rank small { display: block; font-size: 11px; opacity: .6; letter-spacing: .1em; }
