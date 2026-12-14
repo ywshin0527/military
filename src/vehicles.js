@@ -175,3 +175,57 @@ export class AAModel {
   }
   burn(on = true) { for (const [o, m] of this.mats) o.material = on ? burntMat : m; }
 }
+
+// fighter jet (generic single-seat multirole). Forward is -Z.
+const jetMats = {};
+function jetMatsFor(f) {
+  if (jetMats[f]) return jetMats[f];
+  const body = new THREE.MeshStandardMaterial({ color: f === 'ally' ? 0x7d8790 : 0x8c8470, roughness: 0.55, metalness: 0.35, map: camoTexture(f === 'ally' ? ['#8a949c', '#79838c', '#9aa4ab'] : ['#9c9078', '#857a63', '#a99d84'], f === 'ally' ? 11 : 13) });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.6, metalness: 0.5 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x3a2a10, roughness: 0.05, metalness: 0.9, transparent: true, opacity: 0.9 });
+  const mark = new THREE.MeshStandardMaterial({ color: f === 'ally' ? 0x2b4a7a : 0x6a2a22, roughness: 0.5 });
+  return (jetMats[f] = { body, dark, glass, mark });
+}
+function flatShape(pts, thick, mat, parent) {
+  const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z)));
+  const g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false });
+  g.rotateX(Math.PI / 2); g.translate(0, thick / 2, 0);
+  const m = new THREE.Mesh(g, mat); m.castShadow = true; parent.add(m); return m;
+}
+export class JetModel {
+  constructor(faction = 'ally') {
+    const M = jetMatsFor(faction);
+    this.faction = faction;
+    const root = this.root = new THREE.Group();
+    const body = this.body = new THREE.Group(); root.add(body);
+    const fus = cyl(0.62, 0.72, 9.5, M.body, body, 16); fus.rotation.x = Math.PI / 2; fus.position.z = 0.4;
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.6, 16), M.body); nose.rotation.x = -Math.PI / 2; nose.position.z = -6.15; nose.castShadow = true; body.add(nose);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.8, 10), M.dark); tip.rotation.x = -Math.PI / 2; tip.position.z = -8.1; body.add(tip);
+    const can = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 10), M.glass); can.scale.set(0.85, 0.75, 2.6); can.position.set(0, 0.55, -3.2); body.add(can);
+    const spine = box(0.7, 0.35, 5.5, M.body, 0, 0.55, 1.2, body);
+    // intakes
+    for (const s of [-1, 1]) { box(0.45, 0.7, 2.6, M.body, s * 0.75, -0.15, -0.6, body); box(0.36, 0.55, 0.05, M.dark, s * 0.75, -0.15, -1.92, body); }
+    // wings (swept), tailplanes, fin
+    for (const s of [-1, 1]) {
+      flatShape([[0, -1.2], [s * 5.2, 2.2], [s * 5.2, 3.0], [0, 3.2]], 0.12, M.body, body).position.set(s * 0.4, -0.1, 0);
+      flatShape([[0, 4.2], [s * 2.6, 5.6], [s * 2.6, 6.1], [0, 6.1]], 0.08, M.body, body).position.set(s * 0.4, 0, 0);
+      const mis = cyl(0.09, 0.09, 2.4, M.dark, body, 8); mis.rotation.x = Math.PI / 2; mis.position.set(s * 3.1, -0.3, 1.6);
+      const mis2 = cyl(0.09, 0.09, 2.4, M.dark, body, 8); mis2.rotation.x = Math.PI / 2; mis2.position.set(s * 4.9, -0.05, 2.4);
+    }
+    const fin = flatShape([[0, 2.6], [0, 6.0], [-3.0, 6.2], [-3.0, 5.2]], 0.1, M.body, body);
+    fin.rotation.z = -Math.PI / 2; fin.position.set(0.05, 0.55, 0);
+    box(0.06, 0.5, 0.8, M.mark, 0, 2.6, 5.6, body); // fin flash
+    for (const s of [-1, 1]) { const rd = cyl(0.32, 0.32, 0.03, M.mark, body, 16); rd.rotation.z = Math.PI / 2; rd.position.set(s * 0.72, 0.1, 1.5); }
+    const noz = cyl(0.55, 0.5, 0.9, M.dark, body, 16); noz.rotation.x = Math.PI / 2; noz.position.z = 5.5;
+    // afterburner glow
+    const glow = this.glow = new THREE.Mesh(new THREE.ConeGeometry(0.45, 3.2, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffa050, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    glow.rotation.x = -Math.PI / 2; glow.position.z = 7.5; glow.raycast = () => {}; body.add(glow);
+    this.gun = new THREE.Object3D(); this.gun.position.set(0.7, 0.2, -4.5); body.add(this.gun);
+    this.rails = [new THREE.Object3D(), new THREE.Object3D()]; this.rails[0].position.set(-3.1, -0.4, 0.4); this.rails[1].position.set(3.1, -0.4, 0.4); body.add(...this.rails);
+    this.mats = [];
+    root.traverse(o => { if (o.isMesh) { if (o !== glow) this.mats.push([o, o.material]); o.userData.jet = this; } });
+    this.radius = 6; this.dead = false;
+  }
+  burn(on = true) { for (const [o, m] of this.mats) o.material = on ? burntMat : m; this.glow.visible = !on; }
+  update(dt, thrust = 0.6) { this.glow.scale.set(1, 0.5 + thrust * 0.9 + Math.random() * 0.15, 1); this.glow.material.opacity = 0.35 + thrust * 0.5; }
+}

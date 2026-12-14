@@ -244,6 +244,7 @@ export class Audio {
     const E = this.eng;
     if (!kind) { E.out.gain.setTargetAtTime(0, t, 0.3); return; }
     if (kind === 'heli') { E.lfo.frequency.setTargetAtTime(17 + load * 3, t, 0.2); E.lp.frequency.setTargetAtTime(420, t, 0.2); E.o.frequency.setTargetAtTime(70, t, 0.2); E.og.gain.value = 0.05; E.out.gain.setTargetAtTime(0.42, t, 0.3); }
+    else if (kind === 'jet') { E.lfo.frequency.setTargetAtTime(60, t, 0.2); E.lp.frequency.setTargetAtTime(700 + load * 900, t, 0.3); E.o.frequency.setTargetAtTime(90 + load * 60, t, 0.3); E.og.gain.value = 0.06; E.out.gain.setTargetAtTime(0.4, t, 0.3); }
     else { E.lfo.frequency.setTargetAtTime(9 + load * 10, t, 0.2); E.lp.frequency.setTargetAtTime(220 + load * 260, t, 0.2); E.o.frequency.setTargetAtTime(38 + load * 30, t, 0.2); E.og.gain.value = 0.16; E.out.gain.setTargetAtTime(0.38, t, 0.3); }
   }
   blip() {

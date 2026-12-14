@@ -120,8 +120,8 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   // ---- Ground ----
   const gt = groundTexture();
   const groundMat = new THREE.MeshStandardMaterial({ map: gt, roughness: 0.96, color: 0xffffff });
-  const ground = m(new THREE.PlaneGeometry(1200, 1200, 1, 1), groundMat, false, true);
-  ground.rotation.x = -Math.PI / 2; gt.repeat.set(220, 220);
+  const ground = m(new THREE.PlaneGeometry(4000, 4000, 1, 1), groundMat, false, true);
+  ground.rotation.x = -Math.PI / 2; gt.repeat.set(733, 733);
   scene.add(ground);
   world.ground = ground;
   // compacted dirt path from barracks to the range
@@ -136,6 +136,16 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   // ---- Distant mountains ----
   const mtMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 });
   const mountains = []; world.mountains = mountains;
+  // rough terrain height under a point (mountains only), for aircraft
+  world.groundAt = (x, z) => {
+    let y = 0;
+    for (const mt of mountains) {
+      if (!mt.mesh.visible) continue;
+      const d = Math.hypot(x - mt.mesh.position.x, z - mt.mesh.position.z) / (mt.rad * 1.08);
+      if (d < 1) y = Math.max(y, Math.pow(Math.sqrt(1 - d * d), 1.6) * mt.h * 1.25 - 4);
+    }
+    return y;
+  };
   // layered ridged noise: ridgelines, gullies and small bumps
   const mtNoise = (x, z) => Math.sin(x * 0.031) * Math.cos(z * 0.027) + 0.5 * Math.sin(x * 0.083 + z * 0.06) + 0.25 * Math.sin(z * 0.17 - x * 0.12);
   const ridge = (x, z) => 1 - Math.abs(Math.sin(x * 0.045 + Math.sin(z * 0.03) * 2) * Math.cos(z * 0.05 - x * 0.02));
@@ -174,7 +184,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const mt = m(g, mtMat, false, false);
     mt.position.set(Math.cos(a) * dist, -4, Math.sin(a) * dist);
-    scene.add(mt); mountains.push({ mesh: mt, rad });
+    scene.add(mt); mountains.push({ mesh: mt, rad, h });
   }
 
   // ---- Trees: pines, broadleaf, birch and bushes (instanced, per-instance colour) ----

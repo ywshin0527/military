@@ -188,3 +188,10 @@ body.touch #feed div { font-size: 11px; }
 #crosshair.veh i { background: rgba(140,255,160,.95); }
 #crosshair.veh::before { content: ''; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border: 2px solid rgba(140,255,160,.75); border-radius: 50%; box-shadow: 0 0 3px #000; }
 #crosshair.veh.ads { opacity: 1; }
+
+#lock { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 2px solid #ffd24a; border-radius: 4px; pointer-events: none; transition: border-color .15s; }
+#lock.on { border-color: #ff3b30; box-shadow: 0 0 10px rgba(255,59,48,.7); }
+#lock span { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); font-size: 11px; color: #ffd24a; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+#lock.on span { color: #ff3b30; }
+#mwarn { position: absolute; top: 24%; left: 50%; transform: translateX(-50%); color: #ff3b30; font-weight: 800; font-size: 22px; letter-spacing: 2px; text-shadow: 0 0 8px rgba(255,0,0,.7); pointer-events: none; animation: mwblink .5s steps(2) infinite; }
+@keyframes mwblink { 50% { opacity: .25; } }
