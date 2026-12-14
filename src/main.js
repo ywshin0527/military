@@ -3100,12 +3100,14 @@ const AREAS = {
   },
   // helicopter: a wide air box over the front; the ground fight stays on the battlefield
   air() {
+    world.buildFarLand();
     const Fr = world.buildFront(), c = Fr.center.z, field = { minX: -95, maxX: 95, minZ: c - 115, maxZ: c + 62 };
     return { name: 'air', center: Fr.center, bounds: Fr.bounds, field, troopField: { minX: -30, maxX: 30, minZ: c - 46, maxZ: c + 14 }, start: new THREE.Vector3(0, 0, c + 55), startYaw: 0, namedAt: new THREE.Vector3(0, 0, c + 7), cover: Fr.cover,
       allySpawn: [-14, 14, c + 8, c + 12], enemySpawn: [-25, 25, c - 46, c - 40] };
   },
 };
 AREAS.sky = () => {
+  world.buildFarLand();
   const Fr = world.buildFront(), c = Fr.center.z, field = { minX: -650, maxX: 650, minZ: c - 650, maxZ: c + 450 };
   return { name: 'sky', center: Fr.center, bounds: Fr.bounds, field, troopField: { minX: -30, maxX: 30, minZ: c - 46, maxZ: c + 14 }, start: new THREE.Vector3(0, 0, c + 240), startYaw: 0, namedAt: new THREE.Vector3(0, 0, c + 7), cover: Fr.cover,
     allySpawn: [-14, 14, c + 8, c + 12], enemySpawn: [-25, 25, c - 46, c - 40] };
@@ -3793,6 +3795,7 @@ function adaptQuality() {
 }
 function renderFrame() {
   world.sky.position.set(camera.position.x, 0, camera.position.z);
+  if (world.farLand) world.farLand.visible = camera.position.y > 18 && war.active;
   adaptQuality();
   if (pipeline) {
     try { pipeline.render(); return; } catch (e) { console.warn('post-processing failed, falling back', e); pipeline = null; }

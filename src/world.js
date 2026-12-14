@@ -845,6 +845,101 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
     p.needsUpdate = true; rf.geometry.computeVertexNormals();
   });
 
+  // ---- the countryside seen from a fighter jet: forests, farmland, villages, a river and roads ----
+  // Built on demand and only shown when the camera is up in the air, so ground battles pay nothing for it.
+  world.buildFarLand = () => {
+    if (world.farLand) return world.farLand;
+    const G = new THREE.Group(); G.visible = false; scene.add(G); world.farLand = G;
+    const R = rng(9091), C = new THREE.Vector3(0, 0, -170), d = new THREE.Object3D(), col = new THREE.Color();
+    const noise = (x, z) => Math.sin(x * 0.0061 + 1.3) * Math.cos(z * 0.0053) + 0.6 * Math.sin(x * 0.013 + z * 0.011) + 0.35 * Math.sin(z * 0.029 - x * 0.021);
+    const keepOut = (x, z) => (Math.abs(x) < 150 && z > C.z - 160 && z < 90) || (Math.abs(x) < 90 && Math.abs(z) < 90) || Math.hypot(x, z - C.z) < 175;
+    // river: a winding band crossing the whole map north of the front
+    const riverZ = (x) => C.z - 560 + Math.sin(x * 0.004) * 140 + Math.sin(x * 0.011 + 2) * 40;
+    const nearRiver = (x, z) => Math.abs(z - riverZ(x)) < 45;
+    // forests (clumps of low-poly conifers and round broadleaf crowns)
+    const nT = lite ? 3500 : 9000;
+    const cone = new THREE.ConeGeometry(1, 1, 6); cone.translate(0, 0.5, 0);
+    const ball = new THREE.IcosahedronGeometry(1, 0); ball.translate(0, 1, 0);
+    const treeM = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+    const cones = new THREE.InstancedMesh(cone, treeM, nT), balls = new THREE.InstancedMesh(ball, treeM, nT);
+    let nc = 0, nb = 0, tries = 0;
+    const leafC = [0x2b4a26, 0x35562c, 0x3f6232, 0x27401f, 0x4b6a34, 0x5e6a30];
+    while (nc + nb < nT * 2 - 2 && tries++ < nT * 12) {
+      const a = R() * Math.PI * 2, r = 140 + Math.sqrt(R()) * 1750, x = Math.sin(a) * r, z = C.z + Math.cos(a) * r;
+      if (Math.abs(x) > 1950 || Math.abs(z) > 1950) continue;
+      if (noise(x, z) < 0.05 || keepOut(x, z) || nearRiver(x, z)) continue;
+      const isCone = R() < 0.55, sc = 5 + R() * 6;
+      col.set(leafC[Math.floor(R() * leafC.length)]).multiplyScalar(0.85 + R() * 0.3);
+      if (isCone && nc < nT) { d.position.set(x, -0.5, z); d.rotation.set(0, R() * 6, 0); d.scale.set(sc * 0.55, sc * 2.4, sc * 0.55); d.updateMatrix(); cones.setMatrixAt(nc, d.matrix); cones.setColorAt(nc++, col); }
+      else if (nb < nT) { d.position.set(x, -0.5, z); d.rotation.set(R(), R() * 6, 0); d.scale.set(sc, sc * 0.8, sc); d.updateMatrix(); balls.setMatrixAt(nb, d.matrix); balls.setColorAt(nb++, col); }
+    }
+    cones.count = nc; balls.count = nb; G.add(cones, balls);
+    // farmland: patchwork of fields in the open country
+    const nF = lite ? 260 : 600, fieldG = new THREE.PlaneGeometry(1, 1); fieldG.rotateX(-Math.PI / 2);
+    const fields = new THREE.InstancedMesh(fieldG, new THREE.MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), nF);
+    const fieldC = [0x8a8a3a, 0x6f8a3a, 0x9a8048, 0x5d7a34, 0xa59a52, 0x7a6a42, 0x4f6e2e];
+    let nf = 0; tries = 0;
+    while (nf < nF && tries++ < nF * 20) {
+      const x = (R() - 0.5) * 3600, z = C.z + (R() - 0.5) * 3600;
+      if (noise(x, z) > 0.0 || keepOut(x, z) || nearRiver(x, z)) continue;
+      d.position.set(x, 0.15, z); d.rotation.set(0, Math.floor(R() * 4) * 0.4 + (R() - 0.5) * 0.2, 0); d.scale.set(40 + R() * 70, 1, 30 + R() * 50); d.updateMatrix();
+      fields.setMatrixAt(nf, d.matrix); fields.setColorAt(nf++, col.set(fieldC[Math.floor(R() * fieldC.length)]));
+    }
+    fields.count = nf; G.add(fields);
+    // villages: small clusters of houses with red, blue and grey roofs
+    const nH = lite ? 160 : 360, houseG = new THREE.BoxGeometry(1, 1, 1); houseG.translate(0, 0.5, 0);
+    const roofG = new THREE.CylinderGeometry(0.0, 0.75, 1, 4, 1); roofG.rotateY(Math.PI / 4); roofG.scale(1, 1, 1); roofG.translate(0, 0.5, 0);
+    const houses = new THREE.InstancedMesh(houseG, new THREE.MeshStandardMaterial({ roughness: 0.9 }), nH);
+    const roofs = new THREE.InstancedMesh(roofG, new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true }), nH);
+    const roofC = [0x9a3a2e, 0x3d5a8a, 0x6a6a6a, 0x7a3a2a, 0x2f6a6a];
+    let nh = 0;
+    for (let v = 0; v < 24 && nh < nH; v++) {
+      let vx = 0, vz = 0, ok = false;
+      for (let t = 0; t < 40 && !ok; t++) { vx = (R() - 0.5) * 3200; vz = C.z + (R() - 0.5) * 3200; ok = !keepOut(vx, vz) && !nearRiver(vx, vz) && Math.hypot(vx, vz - C.z) > 300; }
+      if (!ok) continue;
+      const n = 8 + Math.floor(R() * 12), rc = roofC[Math.floor(R() * roofC.length)];
+      for (let i = 0; i < n && nh < nH; i++) {
+        const x = vx + (R() - 0.5) * 90, z = vz + (R() - 0.5) * 90, w = 7 + R() * 6, l = 9 + R() * 8, h = 4 + R() * 3, ry = Math.floor(R() * 2) * Math.PI / 2 + (R() - 0.5) * 0.3;
+        d.position.set(x, 0, z); d.rotation.set(0, ry, 0); d.scale.set(w, h, l); d.updateMatrix(); houses.setMatrixAt(nh, d.matrix); houses.setColorAt(nh, col.set(R() < 0.5 ? 0xd8d0bc : 0xc4b49a));
+        d.position.y = h; d.scale.set(w * 1.05, 2.6 + R(), l * 1.05); d.updateMatrix(); roofs.setMatrixAt(nh, d.matrix); roofs.setColorAt(nh++, col.set(rc).multiplyScalar(0.85 + R() * 0.3));
+      }
+    }
+    houses.count = roofs.count = nh; G.add(houses, roofs);
+    // river and roads as ribbons that follow a path
+    const ribbon = (pts, width, mat, y) => {
+      const pos = [], idx = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)];
+        const dx = q[0] - o[0], dz = q[1] - o[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L * width / 2, nz = dx / L * width / 2;
+        pos.push(p[0] + nx, y, p[1] + nz, p[0] - nx, y, p[1] - nz);
+        if (i) { const b = (i - 1) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const me = new THREE.Mesh(g, mat); me.receiveShadow = false; G.add(me); return me;
+    };
+    const riverPts = []; for (let x = -2000; x <= 2000; x += 40) riverPts.push([x, riverZ(x)]);
+    const water = new THREE.MeshStandardMaterial({ color: 0x3d5f6e, roughness: 0.15, metalness: 0.2, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    ribbon(riverPts, 55, water, 0.25);
+    ribbon(riverPts, 75, new THREE.MeshStandardMaterial({ color: 0x8a7f62, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2.5, polygonOffsetUnits: -2.5 }), 0.2);
+    const roadM = new THREE.MeshStandardMaterial({ color: 0x5e5a52, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2.5, polygonOffsetUnits: -2.5 });
+    for (let k = 0; k < 4; k++) {
+      const pts = [], hz = (k - 1.5) * 700, horiz = k % 2 === 0;
+      for (let t = -2000; t <= 2000; t += 50) {
+        const w = Math.sin(t * 0.003 + k) * 120;
+        const x = horiz ? t : hz + w, z = horiz ? C.z + 500 * (k ? 1 : -1.6) + w : C.z + t;
+        pts.push([x, z]);
+      }
+      // keep roads off the battlefield itself
+      let run = [];
+      for (const pt of [...pts, null]) {
+        if (pt && !keepOut(pt[0], pt[1]) && !nearRiver(pt[0], pt[1])) { run.push(pt); continue; }
+        if (run.length > 3) ribbon(run, 10, roadM, 0.22);
+        run = [];
+      }
+    }
+    return G;
+  };
+
   return world;
 }
 
