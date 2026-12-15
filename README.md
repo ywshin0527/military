@@ -78,7 +78,7 @@ Ranks: 이등병 → 일등병 → 상병 → 병장 → 하사 → 중사 → �
 War combat:
 - Every war battle is a free-roaming team battle: move anywhere, use sandbags and ruins as cover.
 - Fighter jet: mouse = nose direction, W/S = speed, A/D = turn, hold left click = cannon, right click = missile (locks on to an enemy inside the circle). Auto pull-up near the ground; turn hard when 미사일 경보 appears.
-- Graphics drop automatically (post-processing → resolution → shadows) if the game runs slowly. Add `?nopost` to the URL to start without post-processing.
+- Graphics quality: the title screen has a **화질** button (자동 · 낮음 · 보통 · 높음 · 최고). 자동 picks a level from the device (GPU, CPU cores, memory) and keeps adjusting while you play: down when frames are slow, back up when there is headroom. Weak devices get fewer trees and grass, no post-processing and a lower resolution; strong devices get bloom, more foliage and sharper shadows. Add `?nopost` to the URL to start without post-processing.
 - Health regenerates after a few seconds without being hit.
 - A **red ring** on the ground means a shell is about to land, so run.
 - Headshots kill instantly.

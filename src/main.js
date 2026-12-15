@@ -20,14 +20,49 @@ function showErr(msg) { const el = $('err'); el.textContent = msg; el.classList.
 const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches;
 if (isTouch) document.body.classList.add('touch');
 
+// ------------------------------------------------------------------ graphics quality tiers
+// 0 낮음 · 1 보통 · 2 높음 · 3 최고. 'auto' guesses from the device (GPU name, cores, memory, screen),
+// then adapts while playing: down when frames are slow, back up when there is headroom.
+const QUALITY = [
+  { name: '낮음', pr: 0.9, post: 0, shadow: 1024, soft: false, lite: true, aa: false },
+  { name: '보통', pr: 1.25, post: 1, shadow: 1024, soft: true, lite: true, aa: true },
+  { name: '높음', pr: 1.6, post: 2, shadow: 2048, soft: true, lite: false, aa: true },
+  { name: '최고', pr: 2.0, post: 3, shadow: 4096, soft: true, lite: false, ultra: true, aa: true },
+];
+function detectTier() {
+  let score = 1.5;
+  const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || (isTouch ? 4 : 8);
+  if (cores <= 4) score -= 0.6; else if (cores >= 8) score += 0.4; if (cores >= 12) score += 0.3;
+  if (mem <= 3) score -= 0.7; else if (mem >= 8) score += 0.3;
+  if (isTouch) score -= 0.6;
+  let gpu = '';
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    gpu = gl ? String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch (e) { /* no info */ }
+  if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) score = 0;
+  else if (/RTX|RX ?[5-9]\d{3}|Radeon Pro|Apple M[2-9]|Apple M1 (Pro|Max|Ultra)|Arc A|GTX 1[06-9]\d0|Quadro/i.test(gpu)) score += 1.2;
+  else if (/Apple M1|Apple GPU|Adreno.*(7[3-9]\d|8\d\d)|Mali-G7[1-9]|Mali-G[7-9]\d\d|Immortalis|Iris Xe|Radeon/i.test(gpu)) score += 0.5;
+  else if (/Mali-[4T]|Mali-G[0-5]\d|Adreno.*([2-5]\d\d|6[0-2]\d)|PowerVR|Intel.*HD|UHD Graphics 6/i.test(gpu)) score -= 0.8;
+  if (Math.min(screen.width, screen.height) * (devicePixelRatio || 1) > 1800 && score < 2) score -= 0.2; // lots of pixels to fill
+  return { tier: Math.max(0, Math.min(3, Math.round(score))), gpu };
+}
+const qPref = localStorage.getItem('mu.quality') || 'auto';
+const detected = detectTier();
+const baseTier = qPref === 'auto' ? detected.tier : Math.max(0, Math.min(3, +qPref || 0));
+const Q0 = QUALITY[baseTier];
+const quality = { pref: qPref, tier: baseTier, max: qPref === 'auto' ? Math.min(3, baseTier + 1) : baseTier, gpu: detected.gpu };
+
 // ------------------------------------------------------------------ renderer
-const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.25 : 1.75));
+const renderer = new THREE.WebGPURenderer({ antialias: Q0.aa, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q0.pr));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // r187 WebGPU: PCF is filtered (soft) already
 $('app').appendChild(renderer.domElement);
 try {
   await renderer.init();
@@ -56,7 +91,7 @@ addEventListener('resize', () => {
 });
 
 const audio = new Audio();
-const world = buildWorld(scene, renderer, { lite: isTouch });
+const world = buildWorld(scene, renderer, { lite: Q0.lite, ultra: !!Q0.ultra });
 world.sun.shadow.autoUpdate = false; world.sun.shadow.needsUpdate = true;
 let shadowFrame = 0;
 const raycastBlock = o => { o.traverse(c => { c.raycast = () => {}; }); };
@@ -3752,7 +3787,7 @@ function frame() {
   updateFx(dt);
   updateHUD();
   // shadows are the most expensive pass: refresh them every 2nd frame (3rd on phones)
-  if (++shadowFrame % (isTouch ? 3 : 2) === 0) world.sun.shadow.needsUpdate = true;
+  if (++shadowFrame % (quality.tier >= 3 ? 1 : quality.tier >= 1 ? 2 : 3) === 0) world.sun.shadow.needsUpdate = true;
   renderFrame();
 }
 
@@ -3760,39 +3795,56 @@ function frame() {
 // bloom on bright things (muzzle flashes, fire, explosions, the sun), mild colour grading, vignette and FXAA.
 // ?nopost turns it off (plain render) for very weak devices.
 let pipeline = null;
-const post = { bloom: null };
-if (!new URLSearchParams(location.search).has('nopost') && !isTouch) {
-  try {
-    pipeline = new THREE.RenderPipeline(renderer);
-    const scenePass = pass(scene, camera);
-    const col = scenePass.getTextureNode('output');
-    const bl = post.bloom = bloom(col, isTouch ? 0.35 : 0.5, 0.45, 0.9);
-    if (isTouch) bl.setResolutionScale(0.35);
-    // grade in linear light: a touch of saturation and contrast, then tone-map
-    const graded = saturation(col.add(bl), 1.1);
-    const toned = renderOutput(graded);
-    // vignette in display space
-    const d = uv().sub(0.5).length();
-    const vig = smoothstep(float(0.95), float(0.35), d).mul(0.28).add(0.72);
-    pipeline.outputColorTransform = false;
-    pipeline.outputNode = fxaa(vec4(toned.rgb.mul(vig), float(1)));
-  } catch (e) { console.warn('post-processing disabled', e); pipeline = null; }
+const post = { bloom: null, built: {}, level: -1 };
+const noPost = new URLSearchParams(location.search).has('nopost');
+// level 1: grade + vignette + FXAA · 2: + bloom (reduced resolution) · 3: + full-resolution bloom
+function buildPost(level) {
+  if (post.built[level]) return post.built[level];
+  const P = new THREE.RenderPipeline(renderer);
+  const scenePass = pass(scene, camera);
+  const col = scenePass.getTextureNode('output');
+  let lit = col;
+  if (level >= 2) { const bl = bloom(col, level >= 3 ? 0.55 : 0.45, 0.45, 0.9); bl.setResolutionScale?.(level >= 3 ? 1 : 0.5); lit = col.add(bl); }
+  const toned = renderOutput(saturation(lit, 1.1));
+  const d = uv().sub(0.5).length();
+  const vig = smoothstep(float(0.95), float(0.35), d).mul(0.28).add(0.72);
+  P.outputColorTransform = false;
+  P.outputNode = fxaa(vec4(toned.rgb.mul(vig), float(1)));
+  return (post.built[level] = P);
 }
-// adaptive quality: if frames are slow, step down (post-processing -> resolution -> shadows)
-const perf = { t: 0, n: 0, acc: 0, level: 0, pr: renderer.getPixelRatio() };
+function setPost(level) {
+  if (noPost) level = 0;
+  if (level === post.level) return;
+  post.level = level;
+  if (!level) { pipeline = null; return; }
+  try { pipeline = buildPost(level); } catch (e) { console.warn('post-processing disabled', e); pipeline = null; post.level = 0; }
+}
+// apply one quality tier's runtime settings (resolution, post, shadows). World density is fixed at load.
+function applyTier(t) {
+  const Q = QUALITY[t]; quality.tier = t;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pr));
+  setPost(Q.post);
+  // (shadow map size is fixed at load: resizing it live breaks the bound depth texture; shadow refresh rate follows the tier instead)
+  updateQualityLabel();
+}
+// adaptive: measure frame time; drop a tier when slow, climb back (up to quality.max) when there is headroom
+const perf = { t: 0, n: 0, acc: 0, good: 0, cool: 0 };
 function adaptQuality() {
   const now = performance.now(), dt = perf.t ? now - perf.t : 16; perf.t = now;
-  if (!state.started || dt > 250) return;
+  if (!state.started || dt > 250 || quality.pref !== 'auto') return;
   perf.acc += dt; perf.n++;
-  if (perf.acc < 2500) return;
+  if (perf.acc < 2000) return;
   const avg = perf.acc / perf.n; perf.acc = 0; perf.n = 0;
-  if (avg < 24) return;
-  perf.level++;
-  if (perf.level === 1 && pipeline) { pipeline = null; console.info('quality: post-processing off'); }
-  else if (perf.pr > 1) { perf.pr = Math.max(1, perf.pr - 0.35); renderer.setPixelRatio(perf.pr); console.info('quality: pixel ratio', perf.pr); }
-  else if (renderer.shadowMap.enabled && world.sun.shadow.mapSize.x > 1024) { world.sun.shadow.mapSize.set(1024, 1024); world.sun.shadow.map?.dispose(); world.sun.shadow.map = null; renderer.shadowMap.type = THREE.PCFShadowMap; }
-  else if (perf.pr > 0.7) { perf.pr = Math.max(0.7, perf.pr - 0.15); renderer.setPixelRatio(perf.pr); }
+  if (perf.cool > 0) { perf.cool--; return; }
+  if (avg > 22 && quality.tier > 0) { applyTier(quality.tier - 1); perf.good = 0; perf.cool = 1; console.info('quality down →', QUALITY[quality.tier].name, avg.toFixed(1) + 'ms'); }
+  else if (avg < 12.5 && quality.tier < quality.max) { if (++perf.good >= 3) { applyTier(quality.tier + 1); perf.good = 0; perf.cool = 2; console.info('quality up →', QUALITY[quality.tier].name); } }
+  else perf.good = 0;
 }
+function updateQualityLabel() {
+  const b = $('qualityBtn'); if (!b) return;
+  b.innerHTML = `화질: <b>${quality.pref === 'auto' ? '자동' : QUALITY[+quality.pref].name}</b>${quality.pref === 'auto' ? ` <small>(${QUALITY[quality.tier].name})</small>` : ''}`;
+}
+applyTier(baseTier);
 function renderFrame() {
   world.sky.position.set(camera.position.x, 0, camera.position.z);
   if (world.farLand) world.farLand.visible = camera.position.y > 18 && war.active;
@@ -3818,6 +3870,16 @@ await renderer.compileAsync?.(scene, camera).catch?.(() => {});
 if (pipeline) { try { pipeline.render(); } catch (e) { pipeline = null; } }
 $('startBtn').disabled = false; $('startBtn').textContent = '시작하기';
 $('startBtn').addEventListener('click', () => start());
+// quality picker on the title screen: 자동 → 낮음 → 보통 → 높음 → 최고 (density changes need a reload)
+$('qualityBtn')?.addEventListener('click', () => {
+  const order = ['auto', '0', '1', '2', '3'], next = order[(order.indexOf(quality.pref) + 1) % order.length];
+  localStorage.setItem('mu.quality', next); quality.pref = next;
+  const t = next === 'auto' ? detected.tier : +next;
+  quality.max = next === 'auto' ? Math.min(3, t + 1) : t;
+  if (QUALITY[t].lite !== Q0.lite || !!QUALITY[t].ultra !== !!Q0.ultra || QUALITY[t].aa !== Q0.aa) { location.reload(); return; }
+  applyTier(t);
+});
+updateQualityLabel();
 {
   const saved = loadCheckpoint();
   if (saved) {
@@ -3840,4 +3902,4 @@ function start(from = null) {
 $('fade').style.opacity = 0;
 
 // debug / testing hooks
-window.__game = { war, battle, trooper, shellAt, explode, runCampaign, get timed() { return state.timed; }, foes, veh, input, aimHit, sim: (sec) => { for (let t = 0; t < sec; t += 0.05) { elapsed += 0.05; if (state.mode === 'play') { if (veh.on) updateVehicle(0.05); else updatePlayer(0.05); } updateWar(0.05); for (const n of friends) if (n.root.visible) n.update(0.05); } camera.updateMatrixWorld(true); }, warWin: () => { war.won = true; }, warKillAll: () => { if (war.mode !== 'defense') { war.won = true; return; } for (const e of war.enemies) if (e.alive) { e.die(); } war.toSpawn = 0; if (war.cfg) { war.wave = war.cfg.waves ? war.cfg.waves.length - 1 : 0; war.timeLeft = Math.min(war.timeLeft, 0.1); war.bossSpawned = true; } }, boars, spar, kick, friends, general, pu, sq, examStage, get exam() { return world.exam; }, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };
+window.__game = { quality, applyTier, war, battle, trooper, shellAt, explode, runCampaign, get timed() { return state.timed; }, foes, veh, input, aimHit, sim: (sec) => { for (let t = 0; t < sec; t += 0.05) { elapsed += 0.05; if (state.mode === 'play') { if (veh.on) updateVehicle(0.05); else updatePlayer(0.05); } updateWar(0.05); for (const n of friends) if (n.root.visible) n.update(0.05); } camera.updateMatrixWorld(true); }, warWin: () => { war.won = true; }, warKillAll: () => { if (war.mode !== 'defense') { war.won = true; return; } for (const e of war.enemies) if (e.alive) { e.die(); } war.toSpawn = 0; if (war.cfg) { war.wave = war.cfg.waves ? war.cfg.waves.length - 1 : 0; war.timeLeft = Math.min(war.timeLeft, 0.1); war.bossSpawned = true; } }, boars, spar, kick, friends, general, pu, sq, examStage, get exam() { return world.exam; }, promote, sergeantHurt, sgtRifle, setAds: v => { adsHeld = v; }, state, world, sergeant, minjun, camera, start, advance, fire, setCine, scene, renderer, backendName };

@@ -41,7 +41,7 @@ function m(geo, mat, cast = true, recv = true) {
   const o = new THREE.Mesh(geo, mat); o.castShadow = cast; o.receiveShadow = recv; return o;
 }
 
-export function buildWorld(scene, renderer, { lite = false } = {}) {
+export function buildWorld(scene, renderer, { lite = false, ultra = false } = {}) {
   const world = { colliders: [], targets: [], update: [] };
   const R = rng(99);
 
@@ -110,7 +110,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   const sun = new THREE.DirectionalLight(0xffe2b8, 3.4);
   sun.position.copy(sunDir).multiplyScalar(60);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048);
+  sun.shadow.mapSize.set(lite ? 1024 : ultra ? 4096 : 2048, lite ? 1024 : ultra ? 4096 : 2048);
   const sc = sun.shadow.camera; sc.left = -38; sc.right = 38; sc.top = 38; sc.bottom = -38; sc.near = 1; sc.far = 160;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   sun.target.position.set(0, 0, -4);
@@ -239,7 +239,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
   const q2 = q1.clone(); q2.rotateY(Math.PI / 2);
   const q3 = q1.clone(); q3.rotateY(Math.PI / 4);
   const merged = mergeGeos([q1, q2, q3]);
-  const N = lite ? 1100 : 2600;
+  const N = lite ? 1100 : ultra ? 3800 : 2600;
   const grass = new THREE.InstancedMesh(merged, gMat, N);
   let gi = 0;
   while (gi < N) {
@@ -578,7 +578,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
     world.plantForest(g, woods, 17, [0.5, 0.25, 0.1, 0.15]);
     world.addFire(g, -16, -30, 1.5); world.addFire(g, 6, -40, 2.0); world.addFire(g, -3, -26, 0.9, false); world.addFire(g, 19, -8, 1.0);
     // a thick forest all around the battlefield (what you see from the helicopter)
-    const thick = [], R3 = rng(808), nT = lite ? 420 : 1100;
+    const thick = [], R3 = rng(808), nT = lite ? 420 : ultra ? 1500 : 1100;
     while (thick.length < nT) {
       const x = (R3() - 0.5) * 270, z = -150 + R3() * 245;
       if (Math.abs(x) < 37 && z > -52 && z < 46) continue; // the battlefield itself
@@ -596,7 +596,7 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
     world.plantForest(g, brush, 29, [0, 0, 0, 1]);
     // tall grass carpet on the meadows around the dirt
     if (world.grassGeo) {
-      const nG = lite ? 2600 : 7000, gr = new THREE.InstancedMesh(world.grassGeo, world.grassMat, nG); const d = new THREE.Object3D(); let k = 0;
+      const nG = lite ? 2600 : ultra ? 10000 : 7000, gr = new THREE.InstancedMesh(world.grassGeo, world.grassMat, nG); const d = new THREE.Object3D(); let k = 0;
       while (k < nG) {
         const x = (R3() - 0.5) * 200, z = -130 + R3() * 210;
         if (Math.abs(x) < 44 && z > -46 && z < 44) { if (R3() > 0.06) continue; } // a few tufts survive on the dirt
@@ -857,10 +857,17 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
     const riverZ = (x) => C.z - 560 + Math.sin(x * 0.004) * 140 + Math.sin(x * 0.011 + 2) * 40;
     const nearRiver = (x, z) => Math.abs(z - riverZ(x)) < 45;
     // forests (clumps of low-poly conifers and round broadleaf crowns)
-    const nT = lite ? 3500 : 9000;
-    const cone = new THREE.ConeGeometry(1, 1, 6); cone.translate(0, 0.5, 0);
-    const ball = new THREE.IcosahedronGeometry(1, 0); ball.translate(0, 1, 0);
-    const treeM = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+    const nT = lite ? 3500 : ultra ? 13000 : 9000;
+    // shaded, lumpy far-tree shapes: vertex colour darkens toward the base (self-shadowed canopy)
+    const shadeY = (g, h) => { const P = g.attributes.position, c = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const k = 0.45 + 0.6 * Math.min(1, Math.max(0, P.getY(i) / h)); c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+    const lumpy = (g, amt, seed) => { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), n = 1 + amt * Math.sin(x * 7.1 + seed) * Math.sin(y * 6.3 + z * 5.7 + seed * 2); P.setXYZ(i, x * n, y * (1 + (n - 1) * 0.6), z * n); } return g; };
+    const tier = (r, h, y) => { const g = new THREE.ConeGeometry(r, h, 9, 1, true); g.translate(0, y + h / 2, 0); return lumpy(g, 0.08, y * 9); };
+    const cone = mergeGeos([tier(0.62, 0.5, 0.0), tier(0.5, 0.45, 0.3), tier(0.36, 0.4, 0.55), tier(0.2, 0.3, 0.78)]);
+    cone.computeVertexNormals(); shadeY(cone, 1.08);
+    const blob = (r, x, y, z, sd) => { const g = new THREE.SphereGeometry(r, 9, 7); lumpy(g, 0.13, sd); g.translate(x, y, z); return g; };
+    const ball = mergeGeos([blob(0.72, 0, 0.95, 0, 1), blob(0.55, 0.5, 0.8, 0.22, 2), blob(0.55, -0.45, 0.85, -0.25, 3), blob(0.5, 0.05, 1.35, 0.08, 4), blob(0.45, -0.1, 0.75, 0.55, 5)]);
+    ball.computeVertexNormals(); shadeY(ball, 1.8);
+    const treeM = new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true });
     const cones = new THREE.InstancedMesh(cone, treeM, nT), balls = new THREE.InstancedMesh(ball, treeM, nT);
     let nc = 0, nb = 0, tries = 0;
     const leafC = [0x2b4a26, 0x35562c, 0x3f6232, 0x27401f, 0x4b6a34, 0x5e6a30];
@@ -870,8 +877,8 @@ export function buildWorld(scene, renderer, { lite = false } = {}) {
       if (noise(x, z) < 0.05 || keepOut(x, z) || nearRiver(x, z)) continue;
       const isCone = R() < 0.55, sc = 5 + R() * 6;
       col.set(leafC[Math.floor(R() * leafC.length)]).multiplyScalar(0.85 + R() * 0.3);
-      if (isCone && nc < nT) { d.position.set(x, -0.5, z); d.rotation.set(0, R() * 6, 0); d.scale.set(sc * 0.55, sc * 2.4, sc * 0.55); d.updateMatrix(); cones.setMatrixAt(nc, d.matrix); cones.setColorAt(nc++, col); }
-      else if (nb < nT) { d.position.set(x, -0.5, z); d.rotation.set(R(), R() * 6, 0); d.scale.set(sc, sc * 0.8, sc); d.updateMatrix(); balls.setMatrixAt(nb, d.matrix); balls.setColorAt(nb++, col); }
+      if (isCone && nc < nT) { d.position.set(x, -0.5, z); d.rotation.set(0, R() * 6, 0); d.scale.set(sc * 0.95, sc * 2.1, sc * 0.95); d.updateMatrix(); cones.setMatrixAt(nc, d.matrix); cones.setColorAt(nc++, col); }
+      else if (nb < nT) { d.position.set(x, -0.5, z); d.rotation.set(0, R() * 6, 0); d.scale.set(sc * 0.95, sc * (0.7 + R() * 0.25), sc * 0.95); d.updateMatrix(); balls.setMatrixAt(nb, d.matrix); balls.setColorAt(nb++, col); }
     }
     cones.count = nc; balls.count = nb; G.add(cones, balls);
     // farmland: patchwork of fields in the open country

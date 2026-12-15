@@ -195,3 +195,9 @@ body.touch #feed div { font-size: 11px; }
 #lock.on span { color: #ff3b30; }
 #mwarn { position: absolute; top: 24%; left: 50%; transform: translateX(-50%); color: #ff3b30; font-weight: 800; font-size: 22px; letter-spacing: 2px; text-shadow: 0 0 8px rgba(255,0,0,.7); pointer-events: none; animation: mwblink .5s steps(2) infinite; }
 @keyframes mwblink { 50% { opacity: .25; } }
+
+#qualityBtn { margin: 10px auto 0; display: block; background: rgba(20,26,18,.55); color: #d8dcc8; border: 1px solid rgba(200,210,170,.35); border-radius: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+#qualityBtn b { color: #f2e6a6; }
+#qualityBtn small { opacity: .7; margin-left: 4px; }
+#qualityBtn:hover { border-color: #f2e6a6; }
+#hint { max-width: min(88vw, 760px); width: max-content; white-space: normal; text-align: center; line-height: 1.6; }
