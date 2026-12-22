@@ -3409,8 +3409,8 @@ async function funeral(A, lines) {
   setCine(true); resetCast(); freeTroopers();
   const G = buildFieldGrave(); const gp = off(A, 0, 2.2); G.position.copy(gp); G.rotation.y = Math.PI; G.visible = true;
   place(minjun, off(A, 0, 4.0), gp); minjun.setPose('parade');
-  for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const t = trooper('ally'); t.isTrooper = true; t.root.position.copy(off(A, -3.0 + i * 1.2, 5.6 + r * 1.2)); t.root.rotation.y = Math.PI; t.kneel = false; }
-  shot({ from: off(A, 4.5, 8).setY(2.2), to: off(A, 3.5, 7.2).setY(2.0), lookFrom: off(A, 0, 2.6).setY(0.8), dur: 6, fov: 42 });
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const t = trooper('ally'); t.isTrooper = true; t.atEase = true; t.root.position.copy(off(A, -3.0 + i * 1.2, 5.6 + r * 1.2)); t.root.rotation.y = Math.PI; t.kneel = false; }
+  shot({ from: off(A, 6.5, 1.2).setY(2.3), to: off(A, 5.6, 1.6).setY(2.1), lookFrom: off(A, -0.5, 4.2).setY(0.9), dur: 6, fov: 44 });
   await fade(0, 1.4);
   audio.taps();
   await wait(2.5);
@@ -3791,7 +3791,7 @@ async function chapter16() { // 대령 → 준장: HQ bombardment, the marshal f
   quietPromo('bg');
   // minjun speaks to what is left of the army
   freeTroopers();
-  for (let r = 0; r < 3; r++) for (let i = 0; i < 7; i++) { const t = trooper('ally'); t.isTrooper = true; t.root.position.copy(off(A, -3.6 + i * 1.2, 1.0 - r * 1.3)); t.root.rotation.y = 0; t.kneel = false; }
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 7; i++) { const t = trooper('ally'); t.isTrooper = true; t.atEase = true; t.root.position.copy(off(A, -3.6 + i * 1.2, 1.0 - r * 1.3)); t.root.rotation.y = 0; t.kneel = false; }
   place(minjun, off(A, 0, 4.2), off(A, 0, 0)); minjun.setPose('handsBack');
   shot({ from: off(A, 3.5, -2.5).setY(2.0), to: off(A, 2.8, -2.0).setY(1.9), lookFrom: off(A, 0, 4.0).setY(1.5), dur: 5, fov: 44 });
   await fade(0, 1.0);
@@ -3893,7 +3893,7 @@ async function chapter20() { // 대장 → 원수 (finale)
   president.lookTarget = headPos(minjun); minjun.lookTarget = headPos(president);
   // troops in formation
   freeTroopers();
-  for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const t = trooper('ally'); t.isTrooper = true; t.root.position.set(-7.5 + i * 1.2, 0, 0.4 - r * 1.3); t.root.rotation.y = Math.PI; t.kneel = false; }
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const t = trooper('ally'); t.isTrooper = true; t.atEase = true; t.root.position.set(-7.5 + i * 1.2, 0, 0.4 - r * 1.3); t.root.rotation.y = Math.PI; t.kneel = false; }
   shot({ from: [1.5, 2.4, -1.5], to: [0.8, 2.2, -1.0], lookFrom: [-4.5, 1.3, 4], dur: 5, fov: 45 });
   await fade(0, 1.2);
   await line(president, '김민준 대장.', 0.1);

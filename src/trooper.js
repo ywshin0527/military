@@ -163,7 +163,7 @@ export class Trooper {
   reset() {
     this.hp = 2; this.state = 'idle'; this.t = Math.random() * 10; this.deadT = 0; this.kneel = false;
     this.root.rotation.set(0, this.root.rotation.y, 0); this.root.position.y = 0; this.root.visible = true;
-    this.moveTo = null; this.speed = 3.2; this.fireT = 1 + Math.random() * 2; this.burst = 0;
+    this.moveTo = null; this.speed = 3.2; this.fireT = 1 + Math.random() * 2; this.burst = 0; this.atEase = false; this.rifle.visible = true;
     this.fall = 0; this.fallDir = 1;
   }
   get alive() { return this.state !== 'dead'; }
@@ -225,6 +225,14 @@ export class Trooper {
       B.thL.rotation.x = -0.18; B.thR.rotation.x = 0.12; B.knL.rotation.x = 0.22; B.knR.rotation.x = 0.1;
       B.hips.position.y = 0.9; B.chest.rotation.x = 0.06 + Math.sin(this.t * 1.7) * 0.01;
     }
+    // standing in formation (funerals, ceremonies): arms down, rifle slung out of sight
+    if (this.atEase && !moving) {
+      B.thL.rotation.x = 0; B.thR.rotation.x = 0; B.knL.rotation.x = 0.02; B.knR.rotation.x = 0.02; B.hips.position.y = 0.92; B.chest.rotation.x = 0.02;
+      B.shL.rotation.set(0.05, 0, -0.1); B.shR.rotation.set(0.05, 0, 0.1); B.elL.rotation.set(-0.12, 0, 0); B.elR.rotation.set(-0.12, 0, 0);
+      this.rifle.visible = false; B.head.rotation.x = 0.12;
+      return;
+    }
+    this.rifle.visible = true;
     // arms: holding the rifle at the shoulder (aim) — recoil kicks it back a little
     const r = this.recoil;
     B.shR.quaternion.copy(AIM_R[0]); B.elR.quaternion.copy(AIM_R[1]);
