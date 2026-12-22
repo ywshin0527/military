@@ -3370,7 +3370,7 @@ async function quietDeath(s, A, search, lines, { at = null } = {}) {
   sitDown(s, p, new THREE.Vector3(p.x, 0, p.z + 5), { neck: [0.62, 0, 0.3], spine: [-0.02, 0, 0.1], shoulderL: [0.35, 0, -0.05], shoulderR: [0.3, 0, 0.05] });
   s.eyesShut = true; s.smile = 0;
   place(minjun, new THREE.Vector3(p.x + 5, 0, p.z + 6), p);
-  shot({ from: new THREE.Vector3(p.x - 4, 1.8, p.z + 7), to: new THREE.Vector3(p.x - 3, 1.7, p.z + 6), lookFrom: new THREE.Vector3(p.x + 2, 1.0, p.z + 3), dur: 5, fov: 45 });
+  shot({ from: new THREE.Vector3(p.x + 0.5, 2.0, p.z + 10), to: new THREE.Vector3(p.x + 0.8, 1.8, p.z + 8.8), lookFrom: new THREE.Vector3(p.x + 2.2, 0.7, p.z + 2.6), dur: 6, fov: 48 });
   await fade(0, 1.2);
   for (const t of search) await say('player', t, { speaker: minjun, smile: 0 });
   walkTo(minjun, new THREE.Vector3(p.x + 0.9, 0, p.z + 1.0), 1.0);
