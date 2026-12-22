@@ -3717,13 +3717,13 @@ async function chapter14() { // 소령 → 중령: rescue the prisoners · 강�
   // the reunion
   setCine(true); hideOthers([F[6], F[4], F[2]]);
   const cp = off(A, -1.5, -1.0);
-  F[6].dead = false; sitDown(F[6], cp, new THREE.Vector3(cp.x, 0, cp.z + 5), { neck: [0.3, 0, 0], shoulderL: [0.4, 0, 0.2], shoulderR: [0.4, 0, -0.2], elbowL: [-1.2, 0, 0], elbowR: [-1.2, 0, 0] });
+  F[6].dead = false; sitDown(F[6], cp, new THREE.Vector3(cp.x - 1.5, 0, cp.z + 5), { neck: [0.3, 0, 0], shoulderL: [0.4, 0, 0.2], shoulderR: [0.4, 0, -0.2], elbowL: [-1.2, 0, 0], elbowR: [-1.2, 0, 0] });
   F[6].setGear(false);
   place(minjun, new THREE.Vector3(cp.x + 4, 0, cp.z + 5), cp);
   shot({ from: new THREE.Vector3(cp.x - 3, 1.5, cp.z + 4), to: new THREE.Vector3(cp.x - 2.5, 1.45, cp.z + 3.6), lookFrom: new THREE.Vector3(cp.x + 1, 0.9, cp.z + 1.5), dur: 4, fov: 44 });
   await fade(0, 0.8);
   await say('player', '민성아…?', { speaker: minjun, smile: 0 });
-  walkTo(minjun, new THREE.Vector3(cp.x + 0.8, 0, cp.z + 1.1), 2.6); await wait(1.8); minjun.walk = null; faceToward(minjun, cp);
+  walkTo(minjun, new THREE.Vector3(cp.x + 1.15, 0, cp.z + 0.35), 2.6); await wait(1.8); minjun.walk = null; faceToward(minjun, cp);
   minjun.override = KNEEL; minjun.root.position.y = 0.52 - 0.98 * minjun.p.height;
   F[6].lookTarget = headPos(minjun); minjun.lookTarget = headPos(F[6]);
   await line(F[6], '…늦었잖아, 임마.', 0.3);
