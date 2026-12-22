@@ -923,7 +923,7 @@ async function showEnd(final = false) {
 const SAVE_KEY = 'chungseong.save';
 const CHAPTERS = { walk: '상사님에게 가기', range: '사격장 과녁', night: '밤 · 총소리', boar2: '밤 · 멧돼지 떼', day3: '진급 시험 날 아침', exam: '진급 시험 · 팔굽혀펴기', rush: '진급 시험 · 멧돼지 10마리', tkd: '업무날 · 태권도', spar: '태권도 겨루기',
   ssg: '하사 · 부사관 사격 시험', sfc: '중사 · 야간 대항군 훈련', war1: '상사 · 전쟁 발발', war2: '원사 · 기지 소탕전', war3: '준위 · 동부 전선',
-  war4: '소위 · 전차 돌파', war5: '중위 · 야간 난전', war6: '대위 · 헬기 작전', war7: '소령 · 해 질 녘 난전', war8: '중령 · 포연 속 난전',
+  war4: '소위 · 전차 돌파', war5: '중위 · 야간 난전', war6: '대위 · 헬기 작전', war7: '소령 · 해 질 녘 난전', war8: '중령 · 포로 구출 작전',
   war9: '대령 · 기갑 반격', war10: '준장 · 사령부 탈환전', war11: '소장 · 제공권 장악 (전투기)', war12: '중장 · 지휘관 사냥', war13: '대장 · 최후의 기갑전', finale: '원수 · 에필로그' };
 function saveCheckpoint(ch) { try { localStorage.setItem(SAVE_KEY, ch); } catch (e) { /* private mode */ } }
 function loadCheckpoint() { try { const c = localStorage.getItem(SAVE_KEY); return CHAPTERS[c] ? c : null; } catch (e) { return null; } }
@@ -931,7 +931,7 @@ function loadCheckpoint() { try { const c = localStorage.getItem(SAVE_KEY); retu
 // ------------------------------------------------------------------ ranks
 const RANKS = { private: ['이등병'], pfc: ['일등병'], cpl: ['상병'], sgt: ['병장'], ssg: ['하사'], sfc: ['중사'], msg: ['상사'], sgm: ['원사'], wo: ['준위'],
   lt2: ['소위'], lt1: ['중위'], cpt: ['대위'], maj: ['소령'], ltc: ['중령'], col: ['대령'], bg: ['준장'], mg: ['소장'], ltg: ['중장'], gen4: ['대장'], gen: ['원수'] };
-function promote(rank, silent = false) {
+function promote(rank, silent = false, quiet = false) {
   const [name] = RANKS[rank];
   minjun.setRank(rank);
   document.querySelector('#rank b').textContent = name;
@@ -942,7 +942,7 @@ function promote(rank, silent = false) {
   $('promoRank').textContent = name;
   const pr = $('promo'); pr.classList.remove('hidden'); pr.style.animation = 'none'; void pr.offsetWidth; pr.style.animation = '';
   setTimeout(() => pr.classList.add('hidden'), 3600);
-  audio.promote();
+  if (!quiet) audio.promote();
 }
 
 // ------------------------------------------------------------------ night mission helpers
@@ -3194,7 +3194,7 @@ async function briefing(A, speaker, row, lines) {
 }
 const KNEEL = { thighL: [-1.5, 0, -0.1], kneeL: [1.45, 0, 0], ankleL: [0.05, 0, 0], thighR: [-0.05, 0, 0.12], kneeR: [1.55, 0, 0], ankleR: [0.6, 0, 0], spine: [0.22, 0, 0], neck: [-0.1, 0, 0], shoulderL: [-0.85, 0, -0.1], shoulderR: [-0.95, 0, 0.1], elbowL: [-0.6, 0, 0], elbowR: [-0.5, 0, 0] };
 // a friend falls: minjun kneels beside him for the last words
-async function fallen(s, A, lines, cry, { at = null } = {}) {
+async function fallen(s, A, lines, cry, { at = null, music = 'sorrow' } = {}) {
   setCine(true);
   if (s.aim) s.setAim(false); (s.slung || []).forEach(o => { o.visible = false; });
   const p = at || off(A, 1.6, 1.4);
@@ -3217,7 +3217,7 @@ async function fallen(s, A, lines, cry, { at = null } = {}) {
   }
   s.eyesShut = true; s.smile = 0;
   faceCam(); await wait(1.6);
-  mjCam(); audio.taps();
+  mjCam(); if (music === 'taps') audio.taps(); else if (music === 'sorrow') audio.sorrow();
   await say('player', cry, { speaker: minjun, smile: 0 });
   await wait(1.0);
   await fade(1, 1.2);
@@ -3225,7 +3225,7 @@ async function fallen(s, A, lines, cry, { at = null } = {}) {
   minjun.override = null; minjun.root.position.y = 0; minjun.lookTarget = null;
 }
 // field promotion
-async function promoScene(A, rank, giver, lines, reply = '충성! 명을 받들겠습니다!') {
+async function promoScene(A, rank, giver, lines, reply = '…명을 받들겠습니다.') {
   setCine(true);
   const g = off(A, 0, 3.6), m = off(A, 0, 5.0);
   place(minjun, m, g); minjun.setPose('parade');
@@ -3335,7 +3335,98 @@ async function chapter6() { // 하사 → 중사: night exercise against the red
 // ---------- war chapters
 async function warIntro(area, mood) { await fade(1, 0.8); setCine(true); resetCast(); freeTroopers(); clearFoes(); clearAmbient(); return setupArea(area, mood); }
 
-async function chapter7() { // 중사 → 상사: the war begins at the base
+// ---- story helpers: different ways a chapter can end (not every fight ends in a death and a salute)
+const SIT = { thighL: [-1.5, 0, -0.16], thighR: [-1.42, 0, 0.18], kneeL: [0.35, 0, 0], kneeR: [0.7, 0, 0], ankleL: [-0.2, 0, 0], ankleR: [-0.35, 0, 0], spine: [-0.1, 0, 0], neck: [0.25, 0, 0], shoulderL: [0.1, 0, -0.18], shoulderR: [0.1, 0, 0.18], elbowL: [-0.5, 0, 0], elbowR: [-0.5, 0, 0] };
+function sitDown(s, p, look, extra = null) {
+  place(s, p, look); if (s.aim) s.setAim(false);
+  s.override = { ...SIT, ...(extra || {}) }; s.root.position.y = 0.14 - 0.98 * s.p.height;
+}
+function riseUp(s) { s.override = null; s.root.position.y = 0; s.lookTarget = null; s.eyesShut = false; }
+function hideOthers(keep) { for (const o of [...friends, sergeant, general]) if (!keep.includes(o)) { if (o.aim) o.setAim(false); o.root.visible = false; } }
+// a quiet promotion: the rank changes on the HUD without the fanfare
+function quietPromo(rank) { promote(rank, false, true); }
+
+// wounded, not killed: minjun kneels by him until the medics take him away
+async function woundedScene(s, A, lines, { at = null } = {}) {
+  setCine(true); hideOthers([s]);
+  const p = at || off(A, 1.6, 1.4);
+  s.root.visible = true; if (s.aim) s.setAim(false); s.walk = null; s.gesture = null;
+  s.override = { thighL: [-1.45, 0, -0.18], thighR: [-1.2, 0, 0.12], kneeL: [0.25, 0, 0], kneeR: [1.3, 0, 0], ankleL: [0.3, 0, 0], ankleR: [-0.2, 0, 0], spine: [-0.18, 0, 0] };
+  s.root.position.set(p.x, 0.16 - 0.98 * s.p.height, p.z); s.root.rotation.set(0, Math.PI, 0);
+  place(minjun, new THREE.Vector3(p.x, 0, p.z - 1.0), p); minjun.override = KNEEL; minjun.root.position.y = 0.52 - 0.98 * minjun.p.height;
+  s.lookTarget = headPos(minjun, -0.3); minjun.lookTarget = headPos(s);
+  shot({ from: new THREE.Vector3(p.x - 3.0, 1.4, p.z + 1.2), to: new THREE.Vector3(p.x - 2.6, 1.3, p.z + 0.8), lookFrom: new THREE.Vector3(p.x, 0.7, p.z - 0.5), dur: 3, fov: 42 });
+  await fade(0, 0.6);
+  for (const [w, t, sm] of lines) await line(w === 'me' ? minjun : s, t, sm ?? 0);
+  await fade(1, 0.8);
+  s.override = null; s.root.position.y = 0; s.root.rotation.set(0, 0, 0); s.root.visible = false; s.wounded = true; s.lookTarget = null;
+  minjun.override = null; minjun.root.position.y = 0; minjun.lookTarget = null;
+}
+
+// a death with no last words: minjun finds him afterwards, sitting as if asleep
+async function quietDeath(s, A, search, lines, { at = null } = {}) {
+  setCine(true); hideOthers([s]);
+  const p = at || off(A, -2.0, -2.0);
+  sitDown(s, p, new THREE.Vector3(p.x, 0, p.z + 5), { neck: [0.62, 0, 0.3], spine: [-0.02, 0, 0.1], shoulderL: [0.35, 0, -0.05], shoulderR: [0.3, 0, 0.05] });
+  s.eyesShut = true; s.smile = 0;
+  place(minjun, new THREE.Vector3(p.x + 5, 0, p.z + 6), p);
+  shot({ from: new THREE.Vector3(p.x - 4, 1.8, p.z + 7), to: new THREE.Vector3(p.x - 3, 1.7, p.z + 6), lookFrom: new THREE.Vector3(p.x + 2, 1.0, p.z + 3), dur: 5, fov: 45 });
+  await fade(0, 1.2);
+  for (const t of search) await say('player', t, { speaker: minjun, smile: 0 });
+  walkTo(minjun, new THREE.Vector3(p.x + 0.9, 0, p.z + 1.0), 1.0);
+  await wait(4.2);
+  minjun.walk = null; faceToward(minjun, p);
+  minjun.override = KNEEL; minjun.root.position.y = 0.52 - 0.98 * minjun.p.height; minjun.lookTarget = headPos(s, -0.05);
+  const head = headPos(s, -0.05);
+  shot({ from: head.clone().add(new THREE.Vector3(-0.9, 0.3, 1.1)), to: head.clone().add(new THREE.Vector3(-0.75, 0.25, 0.9)), lookFrom: head, lookTo: head, dur: 4, fov: 38 });
+  await wait(2.4); // nothing. no music.
+  for (const [w, t] of lines) {
+    if (w === 'narr') await narr(t);
+    else { shot({ from: frontCam(minjun, 1.0, 0.3, -0.3), to: frontCam(minjun, 0.9, 0.25, -0.28), lookFrom: headPos(minjun, -0.08), dur: 3, fov: 38 }); await say('player', t, { speaker: minjun, smile: 0 }); }
+  }
+  await wait(1.2);
+  await fade(1, 1.6);
+  s.dead = true; s.root.visible = false; riseUp(s); minjun.override = null; minjun.root.position.y = 0; minjun.lookTarget = null;
+}
+
+// funeral on the battlefield: rifle bayonet-down in the earth, helmet on the stock, the unit in two ranks
+let fieldGrave = null;
+function buildFieldGrave() {
+  if (fieldGrave) return fieldGrave;
+  const g = new THREE.Group(); scene.add(g);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x23251f, roughness: 0.6, metalness: 0.4 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x5a3e26, roughness: 0.8 });
+  const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, 0.09), dark); rifle.position.y = 0.48; g.add(rifle);
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.14), wood); stock.position.y = 1.0; g.add(stock);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4c5634, roughness: 0.85 }));
+  helmet.position.y = 1.1; helmet.scale.set(1, 0.85, 1.1); g.add(helmet);
+  const tag = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.005), new THREE.MeshStandardMaterial({ color: 0xc8c8c8, metalness: 0.9, roughness: 0.3 })); tag.position.set(0, 0.95, 0.075); g.add(tag);
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a3c2c, roughness: 1 })); mound.scale.set(1, 0.25, 1.6); mound.position.z = 0.7; g.add(mound);
+  for (const [x, z] of [[-0.25, 0.25], [0.3, 0.4], [0.05, 1.3]]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 6), new THREE.MeshStandardMaterial({ color: 0xf0ecf2 })); f.position.set(x, 0.17, z); g.add(f); }
+  return fieldGrave = g;
+}
+async function funeral(A, lines) {
+  setCine(true); resetCast(); freeTroopers();
+  const G = buildFieldGrave(); const gp = off(A, 0, 2.2); G.position.copy(gp); G.rotation.y = Math.PI; G.visible = true;
+  place(minjun, off(A, 0, 4.0), gp); minjun.setPose('parade');
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const t = trooper('ally'); t.isTrooper = true; t.root.position.copy(off(A, -3.0 + i * 1.2, 5.6 + r * 1.2)); t.root.rotation.y = Math.PI; t.kneel = false; }
+  shot({ from: off(A, 4.5, 8).setY(2.2), to: off(A, 3.5, 7.2).setY(2.0), lookFrom: off(A, 0, 2.6).setY(0.8), dur: 6, fov: 42 });
+  await fade(0, 1.4);
+  audio.taps();
+  await wait(2.5);
+  minjun.lookTarget = gp.clone().setY(1.0);
+  for (const [w, t] of lines) {
+    if (w === 'narr') await narr(t);
+    else { closeUp(minjun, 1.3); await say('player', t, { speaker: minjun, smile: 0 }); }
+  }
+  minjun.playGesture('salute', 3.5);
+  shot({ from: off(A, 0, 7.5).setY(1.7), to: off(A, 0, 6.8).setY(1.6), lookFrom: off(A, 0, 2.2).setY(1.0), dur: 4, fov: 38 });
+  await wait(3.8);
+  await fade(1, 1.4);
+  G.visible = false; freeTroopers();
+}
+
+async function chapter7() { // 중사 → 상사: the war begins at the base · 오세훈 falls · a night of grief
   saveCheckpoint('war1');
   const A = await warIntro('baseDM', 'smoke');
   await caption('다음 날 새벽 4시', 2.2);
@@ -3367,17 +3458,43 @@ async function chapter7() { // 중사 → 상사: the war begins at the base
     ['me', '세훈아! 정신 차려! 의무병!! 여기 의무병!!'],
     ['', '하하… 같이… 살아서 돌아가자고 했는데…'],
     ['smile', '엄마한테… 미안하다고… 전해 줘…'],
-  ], '세훈아!!! 오세훈!!!');
-  await promoScene(A, 'msg', general, ['…오세훈 일병의 희생은 잊지 않겠다.', '김민준, 오늘 네가 이 기지를 지켰다. 지금부터 너는 상사다. 분대를 맡아라.']);
-  place(sergeant, off(A, 1.0, 5.4), minjun.root.position); sergeant.lookTarget = headPos(minjun);
-  await line(sergeant, '…이제 너랑 나랑 같은 계급이네. 꼭 살아남자, 민준아.', 0.2);
-  await fade(1, 1.2);
+  ], '세훈아!!! 오세훈!!!', { music: 'sorrow' });
+  // that night: no promotion, no speeches
+  world.setMood('night'); freeTroopers(); clearFoes();
+  await caption('그날 밤', 2.0);
+  const bench = new THREE.Vector3(3.2, 0, 7.5);
+  sitDown(minjun, bench, new THREE.Vector3(3.2, 0, 2), { neck: [0.45, 0, 0], shoulderL: [-0.9, 0, 0.35], shoulderR: [-0.9, 0, -0.35], elbowL: [-1.4, 0, 0], elbowR: [-1.4, 0, 0] });
+  shot({ from: [6.5, 1.3, 4.5], to: [5.8, 1.2, 5.0], lookFrom: [3.2, 0.6, 7.3], dur: 6, fov: 40 });
+  await fade(0, 1.6);
+  await narr('세훈이의 인식표는 아직 따뜻했다.');
+  await narr('같이 살아서 돌아가자고 한 건 나였다.');
+  place(sergeant, new THREE.Vector3(5.2, 0, 3.6), bench); walkTo(sergeant, new THREE.Vector3(4.1, 0, 7.2), 0.9);
+  await wait(2.6); sergeant.walk = null;
+  sitDown(sergeant, new THREE.Vector3(4.05, 0, 7.45), new THREE.Vector3(4.05, 0, 2));
+  sergeant.lookTarget = headPos(minjun);
+  shot({ from: [3.7, 1.0, 5.6], to: [3.65, 0.95, 5.8], lookFrom: [3.6, 0.7, 7.45], dur: 5, fov: 38 });
+  await wait(1.6);
+  await say('sergeant', '…', { speaker: sergeant });
+  await say('player', '제가… 약속했는데요. 옆에 붙어 있으라고. 제가 그렇게 말했는데…', { speaker: minjun, smile: 0 });
+  await say('sergeant', '민준아. 울어라.', { speaker: sergeant });
+  await say('sergeant', '지금 안 울면, 평생 못 운다. 나는 그랬다.', { speaker: sergeant });
+  await say('player', '흐윽… 세훈아… 미안해… 미안해…', { speaker: minjun, smile: 0 });
+  await wait(1.5);
+  await say('sergeant', '내일 아침에 진급 명령이 내려온다. 기뻐하지 않아도 된다.', { speaker: sergeant });
+  await say('sergeant', '그래도 받아라. 세훈이 몫까지 책임지라는 뜻이다.', { speaker: sergeant });
+  await fade(1, 1.6);
+  riseUp(minjun); riseUp(sergeant); sergeant.root.visible = false;
+  await caption('다음 날 아침, 김민준은 상사가 되었다.', 2.8);
+  quietPromo('msg');
+  await caption('아무도 박수를 치지 않았다.', 2.6);
+  await narr('세훈이 어머니께. 세훈이는 마지막까지 어머니께 미안하다고 했습니다. …죄송합니다. 지켜 주지 못했습니다.');
+  world.setMood('smoke');
 }
 
-async function chapter8() { // 상사 → 원사: night attack
+async function chapter8() { // 상사 → 원사: night attack · 강민성 goes missing
   saveCheckpoint('war2');
   const A = await warIntro('baseDM', 'night');
-  await caption('그날 밤', 2.0);
+  await caption('이틀 후 밤', 2.0);
   await briefing(A, sergeant, [F[6], F[2], F[4]], [
     [sergeant, '적 특수부대가 철조망을 끊고 기지 안까지 들어왔다!'],
     [sergeant, '이제 정해진 전선 같은 건 없다. 막사, 사격장, 연병장… 보이는 대로 쏴라!'],
@@ -3386,41 +3503,64 @@ async function chapter8() { // 상사 → 원사: night attack
   ]);
   await fade(1, 0.5);
   await fieldBattle({ mode: 'dm', title: '기지 소탕전', goal: 30, enemies: 9, allies: 7, acc: 0.13, dmg: 8, fireGap: 2.2, named: [F[6], F[2], F[4]] });
-  setCine(true);
-  await fallen(F[6], A, [
-    ['', '헉… 민준아… 미안… 엄폐… 안 했어…'],
-    ['me', '말하지 마! 지혈하면 괜찮아!'],
-    ['smile', '세훈이… 혼자 두면… 외로울 거야… 내가… 가 볼게…'],
-  ], '강민성!!! 눈 떠!!!');
-  await promoScene(A, 'sgm', 'radio', ['기지 방어 성공을 확인했다.', '김민준 상사, 원사로 진급한다. 남은 병력을 이끌고 동부 전선으로 이동하라.'], '…알겠습니다. 이동하겠습니다.');
+  // after the fight: 민성 is nowhere
+  setCine(true); hideOthers([F[2], sergeant]);
+  place(minjun, off(A, 0, 0), off(A, 0, -10));
+  shot({ from: off(A, 3, 4).setY(1.9), lookFrom: off(A, 0, -2).setY(1.2), dur: 4, fov: 46 });
+  await fade(0, 0.6);
+  await say('player', '민성아! 강민성!! 대답해!!', { speaker: minjun, smile: 0 });
+  await wait(0.6);
+  await say('player', '민성아!!!', { speaker: minjun, smile: 0 });
+  place(F[2], off(A, -1.2, 1.5), minjun.root.position);
+  await line(F[2], '민준아… 저쪽 철조망에 민성이 소총이 떨어져 있었어. 피는… 없었어.', 0);
+  await radio('강민성 하사, 적에게 끌려가는 걸 봤다는 보고가 있다. 생사 불명.');
+  await line(minjun, '제가 찾으러 가겠습니다! 지금 쫓아가면 따라잡을 수 있어요!', 0);
+  place(sergeant, off(A, 1.0, 1.2), minjun.root.position);
+  await line(sergeant, '안 돼! 지금 나가면 너도 끌려간다!', 0);
+  await line(sergeant, '살아 있다면… 반드시 되찾는다. 내가 약속한다.', 0);
+  await radio('기지 사수를 확인했다. 김민준 상사, 원사로 진급한다.');
+  closeUp(minjun, 1.2);
+  await say('player', '…진급 같은 거 지금 필요 없습니다. 민성이를 찾게 해 주십시오.', { speaker: minjun, smile: 0 });
+  await radio('…명령이다, 김민준 원사. 남은 병력을 이끌고 동부 전선으로 이동하라.');
+  quietPromo('sgm');
+  await wait(0.8);
   await fade(1, 1.2);
 }
 
-async function chapter9() { // 원사 → 준위: the eastern front at dusk
+async function chapter9() { // 원사 → 준위: the eastern front at dusk · 윤재현 wounded, evacuated
   saveCheckpoint('war3');
   const A = await warIntro('frontDM', 'dusk');
   await caption('사흘 후 · 동부 전선', 2.6);
   await briefing(A, general, [F[5], F[2], F[1], F[0]], [
     [general, '여기가 동부 마지막 방어선이다. 뚫리면 서울까지 막을 게 없다.'],
     [general, '적은 저 폐허 뒤에 숨어서 쏜다. 머리를 내밀 때를 노려라.'],
-    [F[5], '민준아, 나 고향이 바로 이 근처야. 절대 못 내줘.', 0.1],
-    [minjun, '재현아, 같이 지키자.', 0.2],
+    [F[5], '민준아, 나 고향이 바로 이 근처야. 저 산 너머에 우리 할머니 사셔.', 0.1],
+    [minjun, '재현아, 같이 지키자. 할머니한테 인사드리러 가야지.', 0.2],
   ]);
   general.root.visible = false;
   await fade(1, 0.5);
   await fieldBattle({ mode: 'dm', title: '동부 전선 전투', goal: 30, enemies: 10, allies: 8, acc: 0.14, dmg: 8, fireGap: 2.2, named: [F[5], F[2], F[1], F[0]], shells: 0.08, shellDmg: 40, airSupport: true });
-  setCine(true);
-  await fallen(F[5], A, [
-    ['', '민준아… 저기… 노을 봐… 우리 동네… 노을이야…'],
-    ['me', '재현아, 보지 마! 나만 봐! 의무병!!'],
-    ['smile', '…지켰지? 우리 동네… 지킨 거지…?'],
-    ['me', '그래… 지켰어. 네가 지켰어…'],
-  ], '윤재현!!!');
-  await promoScene(A, 'wo', general, ['김민준. 너는 이제 준위다.', '병사들이 너를 보고 버틴다. 쓰러지지 마라.']);
+  await woundedScene(F[5], A, [
+    ['', '크윽… 어깨… 어깨만 맞았어… 괜찮아…', 0],
+    ['me', '괜찮긴 뭐가 괜찮아! 의무병!! 여기 후송!!', 0],
+    ['', '민준아… 아까 봤어? 피난 가던 할머니들이… 우리한테 손 흔들어 주시더라.', 0.3],
+    ['', '우리 할머니도… 저 안에 계셨을지도 몰라. 그럼… 지킨 거지?', 0.35],
+    ['me', '그래. 네가 지켰어. 그러니까 꼭 살아서 할머니한테 자랑해.', 0.2],
+  ]);
+  await caption('윤재현은 헬기로 후송되었다. 살 수 있다고 했다.', 2.8);
+  place(minjun, off(A, 0, 5.0), off(A, 0, 3.6)); place(general, off(A, 0, 3.6), off(A, 0, 5.0)); general.setPose('handsBack');
+  general.lookTarget = headPos(minjun); minjun.lookTarget = headPos(general);
+  shot({ from: off(A, 2.6, 4.3).setY(1.6), to: off(A, 2.2, 4.3).setY(1.55), lookFrom: off(A, 0, 4.3).setY(1.35), dur: 3, fov: 40 });
+  await fade(0, 0.8);
+  await line(general, '김민준. 오늘부터 준위다.', 0);
+  await line(general, '…솔직히 말하지. 이런 식으로 주는 진급은, 나도 주고 싶지 않다.', 0);
+  await line(minjun, '…알고 있습니다. 받겠습니다.', 0);
+  quietPromo('wo');
+  await wait(0.8);
   await fade(1, 1.2);
 }
 
-async function chapter10() { // 준위 → 소위: hold in the smoke until reinforcements
+async function chapter10() { // 준위 → 소위: the tank battle · 이도윤 pulled from a burning tank
   saveCheckpoint('war4');
   const A = await warIntro('armor', 'smoke');
   await caption('엿새째 · 연막 속의 전차전', 2.6);
@@ -3432,17 +3572,23 @@ async function chapter10() { // 준위 → 소위: hold in the smoke until reinf
   ]);
   await fade(1, 0.5);
   await fieldBattle({ mode: 'armor', title: '전차 돌파', tanks: 6, conc: 2, tankHp: 2, tankAcc: 0.26, tankDmg: 16, tankGap: 5.5, enemies: 7, allies: 5, acc: 0.12, vehDmg: 0.7, at: 0.2, atDmg: 10, fireGap: 2.1, allyTanks: 1, airSupport: true });
+  // the last enemy shell hits our tank: minjun drags 도윤 out
   setCine(true);
-  await fallen(F[1], A, [
-    ['', '민준아… 적 전차… 다… 잡았지…?'],
-    ['me', '다 잡았어! 네가 장전해 준 덕분이야! 그러니까 버텨, 도윤아!'],
-    ['smile', '다행이다… 그럼… 나 조금만… 쉴게…'],
-  ], '이도윤!!! 쉬지 마!!!');
-  await promoScene(A, 'lt2', general, ['전장 임관이다. 김민준, 오늘부터 너는 소위, 장교다.', '장교는 부하보다 먼저 서고, 부하보다 늦게 쉰다.'], '충성! 소위 김민준, 명심하겠습니다!');
+  const tp = off(A, 3.5, -3); explode(tp, 0); setTimeout(() => explode(tp.clone().setX(tp.x + 0.6), 0), 500);
+  await wait(0.8);
+  await woundedScene(F[1], A, [
+    ['', '콜록… 콜록… 민준아… 해치가… 안 열려서…', 0],
+    ['me', '내가 끌어냈어! 숨 쉬어, 도윤아! 천천히!', 0],
+    ['', '전차… 우리 전차는…?', 0],
+    ['me', '타 버렸어. 상관없어. 너만 살면 돼.', 0],
+    ['', '하하… 그럼 이제… 준위님이 아니라… 뭐라고 불러야 돼…?', 0.4],
+  ], { at: off(A, 1.6, -0.6) });
+  await caption('이도윤은 화상을 입고 후송되었다.', 2.4);
+  await promoScene(A, 'lt2', general, ['전장 임관이다. 김민준, 오늘부터 너는 소위, 장교다.', '장교는 부하보다 먼저 서고, 부하보다 늦게 쉰다.'], '…소위 김민준. 명심하겠습니다.');
   await fade(1, 1.2);
 }
 
-async function chapter11() { // 소위 → 중위: night assault
+async function chapter11() { // 소위 → 중위: night assault · 최서준, found at dawn
   saveCheckpoint('war5');
   const A = await warIntro('frontDM', 'night');
   await caption('열흘째 밤', 2.2);
@@ -3451,21 +3597,28 @@ async function chapter11() { // 소위 → 중위: night assault
     [sergeant, '전 병력, 참호 밖으로 나가서 싸웁니다! 전장 전체가 싸움터입니다!'],
     [minjun, '상사님, 저한테 존댓말 하지 마세요… 어색합니다.', 0.3],
     [sergeant, '군대는 계급이지, 소위님. …살아서 술 한잔 사라.', 0.4],
-    [F[0], '민준아, 이번에도 내가 네 옆이다.', 0.2],
+    [F[0], '민준아, 이번에도 내가 네 옆이다. 첫날 너 깨운 것도 나잖아.', 0.2],
   ]);
   await fade(1, 0.5);
   await fieldBattle({ mode: 'dm', title: '야간 난전', goal: 35, enemies: 11, allies: 8, elite: 0.2, acc: 0.15, dmg: 9, fireGap: 2.0, named: [F[0], F[2], F[3]], shells: 0.05, shellDmg: 40 });
-  setCine(true);
-  await fallen(F[0], A, [
-    ['', '민준아… 첫날… 기억나? 내가 너 깨웠잖아…'],
-    ['me', '서준아, 기억나! 그러니까 오늘도 일어나야지!'],
-    ['smile', '이번엔… 네가 나 좀… 깨워 줘…'],
-  ], '최서준!!! 일어나!!!');
-  await promoScene(A, 'lt1', 'radio', ['야습 저지를 확인했다. 김민준 소위, 중위로 진급한다.', '적의 다음 목표는 중부 보급로다. 대비하라.'], '…예. 알겠습니다.');
+  world.setMood('dusk');
+  await caption('새벽', 1.8);
+  await quietDeath(F[0], A, ['서준아? 최서준! 어디 있어!', '…야, 거기서 자면 어떡해. 일어나. 다 끝났어.'], [
+    ['', '…서준아.'],
+    ['', '첫날처럼… 나 좀 깨워 줘야지. 이번엔 네가 늦잠이야?'],
+    ['narr', '울음이 나오지 않았다. 그게 더 무서웠다.'],
+  ]);
+  world.setMood('night');
+  await radio('야습 저지를 확인했다. 김민준 소위, 중위로 진급한다.');
+  await radio('…김 소위? 응답하라. 김민준 소위.');
+  closeUp(minjun, 1.3);
+  await say('player', '…', { speaker: minjun, smile: 0 });
+  quietPromo('lt1');
+  await wait(1.0);
   await fade(1, 1.2);
 }
 
-async function chapter12() { // 중위 → 대위
+async function chapter12() { // 중위 → 대위: helicopter mission · 정우진 lives · a letter from home
   saveCheckpoint('war6');
   const A = await warIntro('air', 'day');
   await caption('보름째 · 중부 보급로 상공', 2.4);
@@ -3473,29 +3626,48 @@ async function chapter12() { // 중위 → 대위
     [general, '적 대공포 진지 네 곳이 보급로를 막고 있다. 수송기가 한 대도 못 뜬다.'],
     [general, '김민준 중위, 헬기로 가서 대공포를 전부 부숴라. 지상 부대가 같이 밀고 들어간다.'],
     [F[3], '민준아, 내가 부조종석에 탄다. 이번엔 내가 이긴다고 했었지?', 0.3],
-    [minjun, '그래, 우진아. 같이 날자.', 0.2],
+    [minjun, '…그래, 우진아. 같이 날자. 이번엔 같이 내려오는 거다.', 0],
   ]);
   general.root.visible = false;
   await fade(1, 0.5);
   await fieldBattle({ mode: 'air', title: '헬기 작전', aa: 4, aaSites: AA_SITES, infGoal: 12, helis: 0, aaAcc: 0.22, aaDmg: 9, aaGap: 2.8, enemies: 18, allies: 12, acc: 0.05, vehDmg: 0.6, fireGap: 2.0 });
-  setCine(true);
-  await fallen(F[3], A, [
-    ['', '민준아… 봤지? 착륙까지… 했는데… 저격수가…'],
-    ['me', '그래, 네가 이겼어! 그러니까 눈 감지 마!'],
-    ['smile', '하하… 처음으로… 너한테… 이겼네…'],
-  ], '정우진!!!');
-  await promoScene(A, 'cpt', general, ['김민준, 대위로 진급한다. 이제 중대를 이끈다.', '…슬퍼할 시간은 전쟁이 끝난 뒤에 주겠다.']);
+  // landing zone: both alive
+  setCine(true); hideOthers([F[3]]);
+  place(minjun, off(A, 0, 0), off(A, 0, -5)); place(F[3], off(A, 1.0, 0.2), minjun.root.position);
+  F[3].lookTarget = headPos(minjun); minjun.lookTarget = headPos(F[3]);
+  shot({ from: off(A, -2.5, 3).setY(1.7), to: off(A, -2.0, 2.5).setY(1.6), lookFrom: off(A, 0.5, 0).setY(1.4), dur: 3.5, fov: 42 });
+  await fade(0, 0.6);
+  await line(F[3], '…살았다. 우리 살았어, 민준아!', 0.6);
+  await line(minjun, '하… 하하… 하하하! 살았다!', 0.7);
+  await line(F[3], '아, 맞다. 보급로 뚫리자마자 우편 행낭이 왔는데… 이거 네 거야.', 0.4);
+  await caption('엄마의 편지', 2.0);
+  closeUp(minjun, 1.1);
+  audio.musicBox();
+  await narr('민준아. 밥은 잘 먹고 있니. 엄마는 매일 아침 뉴스부터 본다.');
+  await narr('이름이 안 나오면, 그날은 하루 종일 감사하다고 기도한다.');
+  await narr('계급 같은 건 몰라도 된다. 그냥… 살아서 와. 엄마는 그거면 된다.');
+  await say('player', '…엄마.', { speaker: minjun, smile: 0 });
+  await line(F[3], '…울어도 돼. 나 안 본다.', 0.2);
+  await fade(1, 0.8);
+  place(minjun, off(A, 0, 5.0), off(A, 0, 3.6)); place(general, off(A, 0, 3.6), off(A, 0, 5.0)); general.setPose('handsBack'); F[3].root.visible = false;
+  general.lookTarget = headPos(minjun); minjun.lookTarget = headPos(general);
+  shot({ from: off(A, 2.6, 4.3).setY(1.6), to: off(A, 2.2, 4.3).setY(1.55), lookFrom: off(A, 0, 4.3).setY(1.35), dur: 3, fov: 40 });
+  await fade(0, 0.8);
+  await line(general, '보급로가 뚫렸다. 김민준, 대위로 진급한다. 이제 중대를 이끈다.', 0.1);
+  quietPromo('cpt');
+  await line(minjun, '…엄마한테 답장에 쓸 게 하나 생겼네요.', 0.3);
+  await caption('정우진은 항공대로 전출되었다.', 2.4);
   await fade(1, 1.2);
 }
 
-async function chapter13() { // 대위 → 소령: 박태훈 상사
+async function chapter13() { // 대위 → 소령: 박태훈 상사 · a funeral in the field
   saveCheckpoint('war7');
   const A = await warIntro('frontDM', 'dusk');
   await caption('스무날째 · 해 질 녘', 2.4);
   await briefing(A, sergeant, [F[2], F[4]], [
     [sergeant, '김 대위님. 처음 사격장에서 과녁 맞히던 이등병이 벌써 대위라니.', 0.3],
-    [minjun, '다 상사님 덕분입니다.', 0.3],
-    [sergeant, '자, 오늘도 살아남읍시다. 포격이 심합니다. 빨간 원 조심하십시오!'],
+    [minjun, '다 상사님 덕분입니다. …이 전쟁 끝나면 술 사겠다고 했죠.', 0.3],
+    [sergeant, '비싼 걸로 사라. 자, 오늘도 살아남읍시다. 포격이 심합니다. 빨간 원 조심하십시오!'],
   ]);
   await fade(1, 0.5);
   await fieldBattle({ mode: 'dm', title: '해 질 녘 난전', goal: 38, enemies: 12, allies: 9, elite: 0.2, acc: 0.17, dmg: 10, fireGap: 1.8, named: [sergeant, F[2], F[4]], shells: 0.14, shellDmg: 45, airSupport: true });
@@ -3515,30 +3687,56 @@ async function chapter13() { // 대위 → 소령: 박태훈 상사
     ['', '크윽… 괜찮으십니까… 대위님…'],
     ['me', '상사님!! 왜… 왜 그러셨어요!!'],
     ['smile', '민준아… 처음 너 깨우던 날… 기억나냐… 늦잠꾸러기 이등병…'],
-    ['smile', '넌… 좋은 군인이… 됐다. 충…성…'],
-  ], '상사님!!! 박태훈 상사님!!!', { at: off(A, 0.4, 1.6) });
-  await promoScene(A, 'maj', general, ['박태훈 상사는 마지막까지 군인이었다.', '김민준, 소령으로 진급한다. 그의 몫까지 싸워라.'], '…충성. 반드시 이기겠습니다.');
-  await fade(1, 1.2);
+    ['smile', '술은… 다음에… 얻어먹으마…'],
+  ], '상사님!!! 박태훈 상사님!!!', { at: off(A, 0.4, 1.6), music: null });
+  await caption('다음 날', 1.8);
+  await funeral(A, [
+    ['narr', '상사 박태훈. 복무 22년.'],
+    ['', '상사님은… 제가 이등병일 때 매일 아침 저를 깨우셨습니다.'],
+    ['', '늦잠 잔다고 혼내시고, 과녁 맞히면 아무 말 없이 어깨를 두드려 주셨습니다.'],
+    ['', '울라고 하셨죠. 안 울면 평생 못 운다고. …오늘은 울겠습니다.'],
+    ['', '술… 비싼 걸로 사 드리려고 했는데. 거기서 기다려 주십시오.'],
+  ]);
+  await caption('그날 김민준은 소령이 되었다. 계급장을 달아 준 사람은 없었다.', 3.2);
+  quietPromo('maj');
+  await wait(1.2);
 }
 
-async function chapter14() { // 소령 → 중령: 한승민
+async function chapter14() { // 소령 → 중령: rescue the prisoners · 강민성 is alive
   saveCheckpoint('war8');
   const A = await warIntro('frontDM', 'smoke');
-  await caption('한 달째 · 포연 속에서', 2.4);
+  await caption('한 달째 · 포로 수용소 습격', 2.4);
   await briefing(A, F[4], [F[2]], [
-    [F[4], '민준아… 아니, 소령님. 이제 우리 동기 셋밖에 안 남았어.', 0],
-    [F[2], '승민아, 그런 말 하지 마. 끝까지 같이 간다.', 0],
-    [minjun, '정예 부대가 섞여 있다. 머리를 노려. 가자!', 0],
+    [F[4], '소령님! 정찰대가 적 포로 수용소를 찾았답니다. 우리 군 포로가 스무 명 넘게 있대요.', 0.2],
+    [F[2], '…민준아. 그 명단에 민성이 이름이 있어.', 0],
+    [minjun, '…!', 0],
+    [minjun, '전원 들어라. 오늘은 빼앗는 싸움이 아니다. 되찾는 싸움이다. 가자!', 0],
   ]);
   await fade(1, 0.5);
-  await fieldBattle({ mode: 'dm', title: '포연 속 난전', goal: 40, enemies: 12, allies: 9, elite: 0.3, acc: 0.17, dmg: 10, fireGap: 1.8, named: [F[4], F[2]], shells: 0.09, shellDmg: 44, airSupport: true });
-  setCine(true);
-  await fallen(F[4], A, [
-    ['', '민준아… 태권도… 다음엔 꼭 이기려고… 했는데…'],
-    ['me', '다음에 하자! 몇 번이고 져 줄게! 그러니까…!'],
-    ['smile', '…지는 건… 싫어… 그러니까… 네가 이겨… 이 전쟁…'],
-  ], '한승민!!!');
-  await promoScene(A, 'ltc', general, ['김민준, 중령으로 진급한다.', '이제 반격을 준비한다. 자네가 선두에 선다.']);
+  await fieldBattle({ mode: 'dm', title: '포로 구출 작전', goal: 40, enemies: 12, allies: 9, elite: 0.3, acc: 0.17, dmg: 10, fireGap: 1.8, named: [F[4], F[2]], shells: 0.09, shellDmg: 44, airSupport: true });
+  // the reunion
+  setCine(true); hideOthers([F[6], F[4], F[2]]);
+  const cp = off(A, -1.5, -1.0);
+  F[6].dead = false; sitDown(F[6], cp, new THREE.Vector3(cp.x, 0, cp.z + 5), { neck: [0.3, 0, 0], shoulderL: [0.4, 0, 0.2], shoulderR: [0.4, 0, -0.2], elbowL: [-1.2, 0, 0], elbowR: [-1.2, 0, 0] });
+  F[6].setGear(false);
+  place(minjun, new THREE.Vector3(cp.x + 4, 0, cp.z + 5), cp);
+  shot({ from: new THREE.Vector3(cp.x - 3, 1.5, cp.z + 4), to: new THREE.Vector3(cp.x - 2.5, 1.45, cp.z + 3.6), lookFrom: new THREE.Vector3(cp.x + 1, 0.9, cp.z + 1.5), dur: 4, fov: 44 });
+  await fade(0, 0.8);
+  await say('player', '민성아…?', { speaker: minjun, smile: 0 });
+  walkTo(minjun, new THREE.Vector3(cp.x + 0.8, 0, cp.z + 1.1), 2.6); await wait(1.8); minjun.walk = null; faceToward(minjun, cp);
+  minjun.override = KNEEL; minjun.root.position.y = 0.52 - 0.98 * minjun.p.height;
+  F[6].lookTarget = headPos(minjun); minjun.lookTarget = headPos(F[6]);
+  await line(F[6], '…늦었잖아, 임마.', 0.3);
+  await line(minjun, '야… 야, 강민성…! 살아 있었어…? 진짜 살아 있었어…?', 0.4);
+  await line(F[6], '세훈이 혼자 두면 외로울 거라고 생각했는데… 너 혼자 두는 게 더 걱정되더라.', 0.4);
+  await line(minjun, '하하… 흐윽… 바보야… 바보…', 0.5);
+  place(F[4], new THREE.Vector3(cp.x + 2.0, 0, cp.z + 2.4), cp); place(F[2], new THREE.Vector3(cp.x - 1.0, 0, cp.z + 2.6), cp);
+  await line(F[4], '거봐! 내가 민성이는 살아 있을 거라 했지!', 0.7);
+  await line(F[2], '…다행이다. 진짜 다행이다.', 0.5);
+  await fade(1, 0.8);
+  riseUp(minjun); riseUp(F[6]); F[6].setGear(true); F[6].wounded = true; F[6].root.visible = false; F[4].root.visible = false; F[2].root.visible = false;
+  await caption('구출된 포로 23명. 강민성은 한승민과 함께 후방으로 이송되었다.', 3.0);
+  await promoScene(A, 'ltc', general, ['포로 스물셋을 전원 데려왔다. 김민준, 중령으로 진급한다.', '…오늘은 좋은 날이군.'], '네. 오늘은… 좋은 날입니다.');
   await fade(1, 1.2);
 }
 
@@ -3548,35 +3746,24 @@ async function chapter15() { // 중령 → 대령: counter-attack, 박지호 bad
   await caption('반격 작전 · 기갑 돌격', 2.4);
   await briefing(A, general, [F[2]], [
     [general, '드디어 반격이다. 적 전진기지를 무너뜨린다!'],
-    [F[2], '민준아. 우리 둘만 남았다. …다 같이 왔으면 좋았을 텐데.', 0],
-    [minjun, '지호야, 너는 절대 안 보낸다. 가자!', 0.1],
+    [F[2], '민준아. 처음 같이 입대한 애들 중에… 전선에 남은 건 우리 둘이다.', 0],
+    [minjun, '지호야, 너는 꼭 같이 집에 간다. 가자!', 0.1],
   ]);
   general.root.visible = false;
   await fade(1, 0.5);
   await fieldBattle({ mode: 'armor', title: '기갑 반격', tanks: 9, conc: 3, tankHp: 2, tankAcc: 0.3, tankDmg: 18, tankGap: 5, enemies: 9, allies: 6, acc: 0.13, vehDmg: 0.8, at: 0.3, atDmg: 11, fireGap: 1.8, allyTanks: 2, airSupport: true, shells: 0.05, shellDmg: 30 });
-  setCine(true);
-  // 박지호: hit in the leg — evacuated alive
-  const p = off(A, 1.6, 1.4);
-  F[2].root.visible = true; if (F[2].aim) F[2].setAim(false);
-  F[2].override = { thighL: [-1.45, 0, -0.18], thighR: [-1.2, 0, 0.12], kneeL: [0.25, 0, 0], kneeR: [1.3, 0, 0], ankleL: [0.3, 0, 0], ankleR: [-0.2, 0, 0], spine: [-0.18, 0, 0] };
-  F[2].root.position.set(p.x, 0.16 - 0.98 * F[2].p.height, p.z); F[2].root.rotation.set(0, Math.PI, 0);
-  place(minjun, off(A, 1.6, 0.4), p); minjun.root.position.y = 0; minjun.override = KNEEL; minjun.root.position.y = 0.52 - 0.98 * minjun.p.height;
-  F[2].lookTarget = headPos(minjun, -0.3); minjun.lookTarget = headPos(F[2]);
-  shot({ from: off(A, -1.4, 2.6).setY(1.4), to: off(A, -1.0, 2.2).setY(1.3), lookFrom: off(A, 1.6, 0.9).setY(0.7), dur: 3, fov: 42 });
-  await fade(0, 0.6);
-  await line(F[2], '크윽… 다리… 다리를 맞았어…', 0);
-  await line(minjun, '의무병!!! 여기 박지호 후송해!! 당장!!', 0);
-  await line(F[2], '민준아… 나 살 수 있는 거지…?', 0);
-  await line(minjun, '살아. 명령이다. 너까지 가면… 나 진짜 못 버텨.', 0);
-  await line(F[2], '하하… 알았어, 대장님…', 0.4);
-  await fade(1, 0.8);
-  F[2].override = null; F[2].root.position.y = 0; F[2].root.visible = false; F[2].wounded = true;
-  minjun.override = null; minjun.root.position.y = 0;
-  await promoScene(A, 'col', general, ['적 전진기지를 무너뜨렸다! 박지호는 후송됐다. 살 거다.', '김민준, 대령으로 진급한다.']);
+  await woundedScene(F[2], A, [
+    ['', '크윽… 다리… 다리를 맞았어…', 0],
+    ['me', '의무병!!! 여기 박지호 후송해!! 당장!!', 0],
+    ['', '민준아… 나 살 수 있는 거지…?', 0],
+    ['me', '살아. 명령이다. 너까지 가면… 나 진짜 못 버텨.', 0],
+    ['', '하하… 알았어, 대장님…', 0.4],
+  ]);
+  await promoScene(A, 'col', general, ['적 전진기지를 무너뜨렸다! 박지호는 후송됐다. 살 거다.', '김민준, 대령으로 진급한다.'], '…감사합니다. 지호가 산다니, 그거면 됐습니다.');
   await fade(1, 1.2);
 }
 
-async function chapter16() { // 대령 → 준장: HQ bombardment, the marshal falls
+async function chapter16() { // 대령 → 준장: HQ bombardment, the marshal falls · minjun takes command
   saveCheckpoint('war10');
   const A = await warIntro('baseDM', 'smoke');
   await caption('사령부 · 기지', 2.4);
@@ -3599,9 +3786,23 @@ async function chapter16() { // 대령 → 준장: HQ bombardment, the marshal f
     ['me', '원수님!! 움직이지 마십시오! 의무병!!'],
     ['', '이 나라를… 부탁한다… 자네라면…'],
     ['smile', '…원수가… 될 수 있을 걸세… 진급… 시켜라… 하하…'],
-  ], '원수님!!! 강대한 원수님!!!', { at: off(A, -1.0, 2.2) });
-  await promoScene(A, 'bg', 'radio', ['국방부다. 강대한 원수의 전사를 확인했다.', '김민준 대령을 준장으로 진급, 전 부대 지휘권을 인계한다.'], '…지휘권, 인수합니다.');
+  ], '원수님!!! 강대한 원수님!!!', { at: off(A, -1.0, 2.2), music: 'sorrow' });
+  await radio('국방부다. 강대한 원수의 전사를 확인했다. 김민준 대령을 준장으로 진급, 전 부대 지휘권을 인계한다.');
+  quietPromo('bg');
+  // minjun speaks to what is left of the army
+  freeTroopers();
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 7; i++) { const t = trooper('ally'); t.isTrooper = true; t.root.position.copy(off(A, -3.6 + i * 1.2, 1.0 - r * 1.3)); t.root.rotation.y = 0; t.kneel = false; }
+  place(minjun, off(A, 0, 4.2), off(A, 0, 0)); minjun.setPose('handsBack');
+  shot({ from: off(A, 3.5, -2.5).setY(2.0), to: off(A, 2.8, -2.0).setY(1.9), lookFrom: off(A, 0, 4.0).setY(1.5), dur: 5, fov: 44 });
+  await fade(0, 1.0);
+  await line(minjun, '원수님은 누굴 진급시킬 때마다 웃으셨다. "진급시켜라!" 하시면서.', 0);
+  await line(minjun, '나는 그렇게 못 웃는다. 그동안 너무 많은 이름을 불렀으니까.', 0);
+  await line(minjun, '그러니 약속 하나만 하겠다. 오늘부터 내 명령은 하나다.', 0);
+  await line(minjun, '한 명이라도 더, 집에 보낸다. 그게 전부다.', 0.1);
+  bark(null, '예!!!', 2.0);
+  await wait(1.6);
   await fade(1, 1.2);
+  freeTroopers();
 }
 
 async function chapter17() { // 준장 → 소장: air superiority with fighter jets
@@ -3613,11 +3814,11 @@ async function chapter17() { // 준장 → 소장: air superiority with fighter 
   await fade(0, 0.8);
   await narr('적 전투기가 하늘을 덮었다. 하늘을 빼앗기면 지상의 병사들도 버틸 수 없다.');
   await line(minjun, '전 부대! 제공권을 되찾는다. 내가 직접 전투기를 몬다. 하늘은 우리가 맡는다!', 0);
-  bark(null, '충성!!!', 2.2);
+  bark(null, '하늘은 우리가 지킨다!!', 2.2);
   await fade(1, 0.5);
   await fieldBattle({ mode: 'jet', title: '제공권 장악', jets: 7, conc: 2, aa: 3, aaSites: AA_SITES, aaRange: 280, aaAcc: 0.12, aaDmg: 8, aaGap: 2.6, jetAcc: 0.3, jetDmg: 11, jetMisGap: 15, enemies: 14, allies: 12, acc: 0.06, vehDmg: 0.6, fireGap: 1.8, airSupport: true });
   setCine(true); await fade(1, 0.5);
-  await promoScene(A, 'mg', 'radio', ['적 전투기 편대 전멸, 제공권 확보를 확인했다.', '김민준 준장, 소장으로 진급한다.']);
+  await promoScene(A, 'mg', 'radio', ['적 전투기 편대 전멸, 제공권 확보를 확인했다.', '김민준 준장, 소장으로 진급한다.'], '…위에서 보니까, 우리가 지킨 땅이 참 작더라. 세훈아.');
   await fade(1, 1.2);
 }
 
@@ -3633,7 +3834,7 @@ async function chapter18() { // 소장 → 중장: enemy commander
   await fade(1, 0.5);
   await fieldBattle({ mode: 'dm', title: '지휘관 사냥', goal: 45, enemies: 13, allies: 10, elite: 0.4, acc: 0.19, dmg: 11, fireGap: 1.6, named: [], shells: 0.1, shellDmg: 46, boss: { name: '적 지휘관', hp: 18 }, airSupport: true });
   setCine(true); await fade(1, 0.5);
-  await promoScene(A, 'ltg', 'radio', ['적 지휘관 사살 확인! 적 전선이 무너지고 있다!', '김민준 소장, 중장으로 진급한다.']);
+  await promoScene(A, 'ltg', 'radio', ['적 지휘관 사살 확인! 적 전선이 무너지고 있다!', '김민준 소장, 중장으로 진급한다.'], '…이제 끝이 보인다. 조금만 더.');
   await fade(1, 1.2);
 }
 
@@ -3663,11 +3864,11 @@ function buildMemorial() {
   if (memorial) return memorial;
   const g = new THREE.Group(); g.position.set(-4.5, 0, 6.5); scene.add(g);
   const stone = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 0.35), new THREE.MeshStandardMaterial({ color: 0x55585a, roughness: 0.6 })); stone.position.y = 0.8; stone.castShadow = true; g.add(stone);
-  const names = ['박태훈', '강대한', '오세훈', '강민성', '윤재현', '이도윤', '최서준', '정우진', '한승민'];
+  const names = ['박태훈', '강대한', '오세훈', '최서준'];
   const c = document.createElement('canvas'); c.width = 768; c.height = 512; const x = c.getContext('2d');
   x.fillStyle = '#3c4044'; x.fillRect(0, 0, 768, 512); x.fillStyle = '#e8e0c8'; x.textAlign = 'center';
   x.font = 'bold 56px "Noto Sans KR",sans-serif'; x.fillText('호국 영웅', 384, 80);
-  x.font = 'bold 40px "Noto Sans KR",sans-serif'; names.forEach((n, i) => x.fillText(n, 160 + (i % 3) * 224, 170 + Math.floor(i / 3) * 90));
+  x.font = 'bold 54px "Noto Sans KR",sans-serif'; names.forEach((n, i) => x.fillText(n, 230 + (i % 2) * 308, 200 + Math.floor(i / 2) * 120));
   x.font = '28px "Noto Sans KR",sans-serif'; x.fillText('그대들의 희생을 잊지 않겠습니다', 384, 470);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.52), new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 })); face.position.set(0, 0.8, 0.18); g.add(face);
@@ -3697,31 +3898,50 @@ async function chapter20() { // 대장 → 원수 (finale)
   await fade(0, 1.2);
   await line(president, '김민준 대장.', 0.1);
   await line(president, '그대는 이등병으로 입대해, 친구들을 잃으면서도 끝까지 이 나라를 지켰습니다.', 0.1);
+  await line(president, '그리고 끝까지, 한 명이라도 더 집에 보내려 했습니다.', 0.1);
   await line(president, '대한민국 헌법과 법률에 따라, 그대를 대한민국 원수로 임명합니다.', 0.2);
   promote('gen');
   closeUp(minjun, 1.3); minjun.playGesture('salute', 3);
-  await say('player', '충성! 원수 김민준, 명을 받들겠습니다!', { speaker: minjun, smile: 0.1 });
+  await say('player', '…원수 김민준. 명을 받들겠습니다.', { speaker: minjun, smile: 0 });
   president.playGesture('salute', 1.6);
   await wait(1.2);
-  bark(null, '충성!!!', 2.4);
-  await line(F[2], '민준아… 아니, 원수님. 다들 보고 있으면 엄청 자랑스러워할 거야.', 0.4);
-  await line(minjun, '…지호야, 그냥 민준이라고 불러. 우리 둘만 남았잖아.', 0.2);
+  await wait(0.6);
+  // the friends who made it home
+  const back = [F[2], F[6], F[5], F[1], F[3], F[4]];
+  president.root.visible = false;
+  await fade(1, 0.8);
+  back.forEach((f, i) => { f.dead = false; f.wounded = false; place(f, new THREE.Vector3(-6.6 + i * 0.95, 0, 1.0), new THREE.Vector3(-4.5, 0, 3.0)); f.setPose('idle'); f.setGear(false); });
+  place(minjun, new THREE.Vector3(-4.2, 0, 3.4), new THREE.Vector3(-4.2, 0, 0)); minjun.setPose('idle');
+  shot({ from: [-1.8, 1.8, 5.2], to: [-2.2, 1.7, 4.8], lookFrom: [-4.4, 1.3, 1.6], dur: 5, fov: 42 });
+  await fade(0, 1.0);
+  for (const f of back) f.lookTarget = headPos(minjun);
+  await line(F[6], '원수님 되셨다고 이제 말 놓으면 안 되나?', 0.5);
+  await line(F[5], '우리 할머니가 너 꼭 데려오래. 밥 해 주신대.', 0.6);
+  await line(F[1], '그 전차… 아직도 꿈에 나와. 그래도 네가 끌어낸 손은 기억나.', 0.3);
+  await line(F[3], '이번엔 내가 이겼지? 착륙까지 내가 했잖아.', 0.6);
+  await line(F[4], '태권도 재대결은 언제 할 거야? 이번엔 안 져.', 0.6);
+  await line(F[2], '…다들 왔다, 민준아. 다들.', 0.4);
+  await line(minjun, '…응. 다들 왔네.', 0.5);
   // memorial
   await fade(1, 0.8);
-  president.root.visible = false;
   place(minjun, new THREE.Vector3(-4.5, 0, 4.6), M); minjun.setPose('parade');
-  place(F[2], new THREE.Vector3(-3.4, 0, 4.4), M); F[2].setPose('parade');
-  minjun.lookTarget = new THREE.Vector3(-4.5, 1.0, 6.5); F[2].lookTarget = minjun.lookTarget;
-  shot({ from: [-6.8, 1.6, 2.2], to: [-6.2, 1.5, 2.8], lookFrom: [-4.4, 1.0, 6.4], dur: 6, fov: 40 });
+  back.forEach((f, i) => { place(f, new THREE.Vector3(-6.9 + i * 0.95 + (i >= 3 ? 1.2 : 0), 0, 3.6), M); f.setPose('parade'); f.lookTarget = new THREE.Vector3(-4.5, 1.0, 6.5); });
+  minjun.lookTarget = new THREE.Vector3(-4.5, 1.0, 6.5);
+  shot({ from: [-6.8, 1.6, 1.6], to: [-6.2, 1.5, 2.2], lookFrom: [-4.4, 1.0, 6.4], dur: 6, fov: 42 });
   await fade(0, 1.0);
   audio.taps();
-  await narr('박태훈, 강대한, 오세훈, 강민성, 윤재현, 이도윤, 최서준, 정우진, 한승민.');
-  minjun.playGesture('salute', 4); F[2].playGesture('salute', 4);
+  await narr('박태훈. 강대한. 오세훈. 최서준.');
   shot({ from: frontCam(minjun, 1.5, 0.4, 0), to: frontCam(minjun, 1.2, 0.3, 0), lookFrom: headPos(minjun, -0.1), dur: 4, fov: 36 });
-  await say('player', '다들… 고마웠다. 너희 덕분에 여기까지 왔다.', { speaker: minjun, smile: 0.1 });
+  await say('player', '세훈아. 너희 어머니께 다녀왔어. 네 사진 앞에 밥을 차려 두셨더라.', { speaker: minjun, smile: 0 });
+  await say('player', '서준아. 이제 아침마다 내가 일찍 일어나. 깨워 줄 사람이 없어서.', { speaker: minjun, smile: 0 });
+  await say('player', '상사님. 술, 비싼 걸로 가져왔습니다.', { speaker: minjun, smile: 0.1 });
+  await say('player', '원수님. …진급, 시켜 주셔서 감사합니다.', { speaker: minjun, smile: 0.1 });
+  minjun.playGesture('salute', 4); back.forEach(f => f.playGesture('salute', 4));
+  shot({ from: [-4.5, 1.7, 0.2], to: [-4.5, 1.6, 0.8], lookFrom: [-4.5, 1.0, 6.4], dur: 4, fov: 40 });
   await say('player', '충성.', { speaker: minjun, smile: 0 });
+  await wait(1.6);
   await caption('이등병 김민준은 대한민국의 원수가 되었다.', 3.4);
-  await caption('그리고 그는, 그날의 친구들을 결코 잊지 않았다.', 3.4);
+  await caption('그리고 그는, 돌아오지 못한 친구들과 돌아온 친구들을 결코 잊지 않았다.', 3.6);
 }
 
 // ---- the whole campaign after the opening (each entry: checkpoint keys, rank held at its start, runner, who has fallen before it)
@@ -3734,12 +3954,12 @@ const CAMPAIGN = [
   { keys: ['war1'], rank: 'sfc', run: chapter7, dies: () => [F[7]] },
   { keys: ['war2'], rank: 'msg', run: chapter8, dies: () => [F[6]] },
   { keys: ['war3'], rank: 'sgm', run: chapter9, dies: () => [F[5]] },
-  { keys: ['war4'], rank: 'wo', run: chapter10, dies: () => [F[1]] },
+  { keys: ['war4'], rank: 'wo', run: chapter10, dies: () => [F[1]] }, // evacuated (burns)
   { keys: ['war5'], rank: 'lt2', run: chapter11, dies: () => [F[0]] },
   { keys: ['war6'], rank: 'lt1', run: chapter12, dies: () => [F[3]] },
   { keys: ['war7'], rank: 'cpt', run: chapter13, dies: () => [sergeant] },
-  { keys: ['war8'], rank: 'maj', run: chapter14, dies: () => [F[4]] },
-  { keys: ['war9'], rank: 'ltc', run: chapter15 },
+  { keys: ['war8'], rank: 'maj', run: chapter14, dies: () => [F[4], F[6]] }, // both sent to the rear
+  { keys: ['war9'], rank: 'ltc', run: chapter15, dies: () => [F[2]] }, // evacuated (leg)
   { keys: ['war10'], rank: 'col', run: chapter16, dies: () => [general] },
   { keys: ['war11'], rank: 'bg', run: chapter17 },
   { keys: ['war12'], rank: 'mg', run: chapter18 },

@@ -169,6 +169,31 @@ export class Audio {
       o.connect(g).connect(this.master); o.start(t); o.stop(t + d + 0.02); t += d + 0.04;
     }
   }
+  // slow minor piano-like phrase for a death (Am - F - C - E), not the bugle
+  sorrow() {
+    if (!this.ctx) return;
+    const c = this.ctx; let t = c.currentTime + 0.2;
+    const chords = [[220, 261.63, 329.63], [174.61, 220, 261.63], [130.81, 196, 261.63], [164.81, 207.65, 246.94], [220, 261.63, 329.63]];
+    const mel = [659.25, 587.33, 523.25, 493.88, 440];
+    chords.forEach((ch, i) => {
+      ch.forEach((f, k) => this._pluck(f, t + k * 0.18, 3.2, 0.07));
+      this._pluck(mel[i], t + 0.9, 2.4, 0.06);
+      t += 2.4;
+    });
+  }
+  // soft music box for a letter from home
+  musicBox() {
+    if (!this.ctx) return;
+    const c = this.ctx; let t = c.currentTime + 0.2;
+    const notes = [784, 659.25, 523.25, 659.25, 698.46, 587.33, 493.88, 587.33, 659.25, 523.25, 440, 523.25, 587.33, 493.88, 392, 523.25];
+    notes.forEach((f, i) => { this._pluck(f * 2, t, 1.6, 0.035); if (i % 4 === 0) this._pluck(f / 2, t, 2.4, 0.03); t += 0.62; });
+  }
+  _pluck(f, t, dur, vol) {
+    const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator(); o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = f; o2.frequency.value = f * 2.001;
+    const g = c.createGain(), g2 = c.createGain(); g2.gain.value = 0.25;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g); o2.connect(g2).connect(g); g.connect(this.master); o.start(t); o2.start(t); o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+  }
   // kick whoosh: band-passed noise sweep
   swoosh() {
     if (!this.ctx) return;

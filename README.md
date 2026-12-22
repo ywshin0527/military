@@ -60,20 +60,20 @@ Ranks: 이등병 → 일등병 → 상병 → 병장 → 하사 → 중사 → �
 
 20. **하사** — NCO selection: pop-up targets drop again after a few seconds; hit 15 in 45 seconds (retry on failure).
 21. **중사** — night exercise against the red-helmet-band opposing force (training rounds). Breaking news hints at rising tension with Japan.
-22. **상사** — 4 a.m. sirens: Japan declares war and the base is attacked. Fight off the attack across the whole base (**team battle**, free movement) alongside many soldiers. 오세훈 falls.
-23. **원사** — enemy special forces get inside the base at night: **team deathmatch** across the barracks, range and parade ground. 강민성 falls.
-24. **준위** — the eastern front at dusk (ruins, trenches, wire, burning wrecks). 윤재현 falls.
-25. **소위** — **tank battle**: Minjun drives a tank (이도윤 loads) and destroys 6 enemy tanks in the smoke. Battlefield commission. 이도윤 falls.
-26. **중위** — leave the trench and fight the night assault across the whole front (**team deathmatch**, elite troops). 최서준 falls.
-27. **대위** — **helicopter mission**: fly over the front and destroy 4 anti-aircraft guns while the ground forces push in. 정우진 falls after landing.
-28. **소령** — a shell lands on Minjun and 상사 박태훈 pushes him clear and dies.
-29. **중령** — team deathmatch in the smoke under shelling. 한승민 falls.
-30. **대령** — armored counter-attack with allied tanks: destroy 9 enemy tanks and anti-tank infantry. 박지호 is badly wounded and evacuated, and survives.
-31. **준장** — the HQ is bombarded and 원수 강대한 falls ("이 나라를 부탁한다"). Minjun takes command.
+22. **상사** — 4 a.m. sirens: Japan declares war and the base is attacked. 오세훈 falls. That night Minjun sits alone with his dog tag; 박태훈 sits beside him and tells him to cry. The promotion comes the next morning, quietly.
+23. **원사** — enemy special forces get inside the base at night (**team deathmatch**). Afterwards 강민성 is missing, taken prisoner. Minjun wants to go after him and is ordered not to.
+24. **준위** — the eastern front at dusk. 윤재현 is wounded protecting his hometown and evacuated alive.
+25. **소위** — **tank battle**: Minjun drives, 이도윤 loads. Their tank is hit and Minjun drags 이도윤 out of the fire. Battlefield commission.
+26. **중위** — night assault across the whole front. At dawn Minjun finds 최서준 sitting against the sandbags as if asleep. No last words, no music.
+27. **대위** — **helicopter mission** with 정우진; both make it back. Mail arrives: a letter from Minjun's mother.
+28. **소령** — a shell lands on Minjun and 상사 박태훈 pushes him clear and dies. A field funeral; Minjun gives the eulogy.
+29. **중령** — **prisoner rescue**: storm the camp and find 강민성 alive.
+30. **대령** — armored counter-attack with allied tanks. 박지호 is badly wounded and evacuated, and survives.
+31. **준장** — the HQ is bombarded and 원수 강대한 falls. Minjun takes command and gives one order: bring as many home as possible.
 32. **소장** — **fighter jet mission** (제공권 장악): shoot down 7 enemy fighters with guns and lock-on missiles and destroy the anti-aircraft guns. Allied jets bomb the enemy lines.
 33. **중장** — team deathmatch; the enemy commander and his guards appear late (boss health bar).
 34. **대장** — final armored battle: hold out in a tank for 100 seconds until the ceasefire: "전쟁이 끝났다."
-35. **원수** — epilogue at the base: appointed 원수, salutes the memorial to the fallen with 박지호 → THE END
+35. **원수** — epilogue at the base: the friends who came home are there; Minjun speaks to the four names on the memorial → THE END
 
 War combat:
 - Every war battle is a free-roaming team battle: move anywhere, use sandbags and ruins as cover.
